@@ -47,8 +47,8 @@ plan:
       fatal_on_failure: true
 
     - id: capture-relevance-baseline
-      description: Write benchmarks/phase-b-relevance-queries.json and scripts/capture_baseline.py, and capture baseline top-5 results from current Meilisearch + ChromaDB into backups/phase-b-pre-cutover/baseline-results.json
-      command: "Write scripts/capture_baseline.py and benchmarks/phase-b-relevance-queries.json (15+ code & doc queries); run capture_baseline.py against current search engine"
+      description: Write benchmarks/phase-b-relevance-queries.json and scripts/capture_baseline.py, build a clean keyword-only baseline index (files_baseline_clean) from the exact canonical corpus (excluding worktrees/venvs/node_modules/target), and capture baseline top-5 results into backups/phase-b-pre-cutover/baseline-results.json
+      command: "Write scripts/capture_baseline.py and benchmarks/phase-b-relevance-queries.json (15+ code & doc queries); run capture_baseline.py against clean canonical-corpus index files_baseline_clean"
       validation: test -s /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/scripts/capture_baseline.py && test -s /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/backups/phase-b-pre-cutover/baseline-results.json
       depends_on: [harden-conftest-meilisearch-isolation]
       fatal_on_failure: true

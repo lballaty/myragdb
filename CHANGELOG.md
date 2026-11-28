@@ -14,6 +14,14 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.28.2
+
+- **Phase B pre-cutover work (agent retirement, Graphify adapter, staging/gate tooling):**
+  - Retired `src/myragdb/agent/`, `src/myragdb/api/agent_routes.py`, `src/myragdb/cli/`, `tests/test_agent_platform.py`, and `web-ui/static/js/agent-panel.js` into `archive/phase-b-retired/` while keeping `src/myragdb/llm/auth/` and `myragdb.cli:cli`.
+  - Added read-only `src/myragdb/indexers/graphify_adapter.py` and `tests/test_graphify_adapter.py`.
+  - Added `scripts/capture_baseline.py`, `scripts/reindex_meilisearch_hybrid.py`, `scripts/compare_relevance.py` (with adaptive per-query `semanticRatio`), and fail-closed `scripts/rollback_phase_b.sh`.
+  - Hardened `tests/conftest.py` to isolate `MEILISEARCH_HOST` (`127.0.0.1:17700`).
+
 ## 2026.11.28.1
 
 - **Phase A hardening, hermetic testing, and governance docs:**

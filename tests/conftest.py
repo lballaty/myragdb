@@ -10,6 +10,7 @@ from pathlib import Path
 # Redirect runtime secrets and data directories BEFORE any test imports myragdb.api.server
 _TEST_TMP_ROOT = Path(tempfile.mkdtemp(prefix="myragdb-pytest-"))
 os.environ.setdefault("MEILISEARCH_MASTER_KEY", "test-meilisearch-key")
+os.environ["MEILISEARCH_HOST"] = "http://127.0.0.1:17700"
 os.environ.setdefault("MYRAGDB_API_TOKEN", "test-myragdb-api-token")
 os.environ["MYRAGDB_DATA_DIR"] = str(_TEST_TMP_ROOT / "data")
 os.environ["MYRAGDB_INDEX_DIR"] = str(_TEST_TMP_ROOT / "data" / "indexes")
