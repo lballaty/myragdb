@@ -40,6 +40,9 @@ venv.bak/
 
 # MyRAGDB specific
 data/
+backups/
+benchmarks/
+archive/
 *.db
 *.sqlite
 *.sqlite3
