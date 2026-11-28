@@ -117,8 +117,15 @@ class Settings(BaseSettings):
 
     # Meilisearch Configuration (keyword search engine)
     meilisearch_host: str = Field(default="http://localhost:7700", alias="MEILISEARCH_HOST")
-    meilisearch_api_key: str = Field(default="myragdb_dev_key_2026", alias="MEILISEARCH_API_KEY")
+    meilisearch_api_key: Optional[str] = Field(default=None, alias="MEILISEARCH_MASTER_KEY")
     meilisearch_index: str = Field(default="files", alias="MEILISEARCH_INDEX")
+
+    def require_meilisearch_master_key(self) -> str:
+        """Return MEILISEARCH_MASTER_KEY or fail loudly if unset."""
+        key = self.meilisearch_api_key or os.getenv("MEILISEARCH_MASTER_KEY")
+        if not key:
+            raise RuntimeError("MEILISEARCH_MASTER_KEY environment variable is required")
+        return key
 
     # Embedding Model
     embedding_model: str = Field(

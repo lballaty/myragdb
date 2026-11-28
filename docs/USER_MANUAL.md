@@ -185,7 +185,7 @@ MyRAGDB is a **hybrid search system** that combines keyword search (via Meilisea
    ```bash
    # Step 1: Start Meilisearch on port 7700
    meilisearch --db-path data/meilisearch \
-     --master-key myragdb_dev_key_2026 \
+     --master-key <set-MEILISEARCH_MASTER_KEY> \
      --http-addr 127.0.0.1:7700
 
    # Step 2: Activate venv and start API server on port 3003

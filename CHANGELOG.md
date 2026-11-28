@@ -14,6 +14,17 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.28.1
+
+- **Phase A hardening, hermetic testing, and governance docs:**
+  - Added repo-local `pytest.ini` and hermetic `tests/conftest.py` isolating SQLite DBs and env vars from live `data/`.
+  - Fixed `/api/v1/directories` route paths in `tests/test_directory_endpoints.py` and `/health` mocks in `tests/test_llm_endpoints.py`.
+  - Removed hardcoded `myragdb_dev_key_2026` from `config/ports.json`, `src/myragdb/config.py`, `src/myragdb/api/server.py`, `src/myragdb/api/routes/meilisearch.py`, `scripts/start_meilisearch.sh`, `start.sh`, and docs; unified on `MEILISEARCH_MASTER_KEY` (fails loudly when unset).
+  - Restricted CORS to `http://localhost:3003` and `http://127.0.0.1:3003`, enforced `MYRAGDB_API_TOKEN` bearer auth on admin/mutating routes (with `web-ui/static/js/admin.js` updated), and added `timeout=30.0` to all 13 `httpx.AsyncClient` calls in `cli_auth.py` and `oauth_auth.py`.
+  - Vendored `chart.js@4.4.1` and `marked@11.1.1` locally into `web-ui/static/js/vendor/` with `SHA256SUMS` verification and zero external CDN tags in `web-ui/index.html`.
+  - Updated `Dockerfile` (port `3003`, `/health`, `libmagic1`, `web-ui/`) and `docker-compose.yml` (Meilisearch `v1.31.0`, pinned `chroma:0.4.24`, removed unused `postgres`).
+  - Added `AGENTS.md`, `docs/REPO-TOPOLOGY.md`, and `docs/REPO-OPERATING-FACTS.md`.
+
 ## 2026.07.15.1
 
 - **Standardized versioning to the 4-part house style `YYYY.MM.DD.N`.** Retired the

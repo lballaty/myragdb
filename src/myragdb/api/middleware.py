@@ -3,13 +3,39 @@
 # Author: Libor Ballaty <libor@arionetworks.com>
 # Created: 2026-01-07
 
+import hmac
 import logging
+import os
 import time
 import uuid
-from typing import Callable
-from fastapi import Request, Response
+from typing import Callable, Optional
+from fastapi import Header, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+
+
+def require_admin_token(authorization: Optional[str] = Header(default=None)) -> str:
+    """Enforce Bearer token auth on admin/mutating routes; fail closed if MYRAGDB_API_TOKEN is unset."""
+    expected = os.getenv("MYRAGDB_API_TOKEN")
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="MYRAGDB_API_TOKEN is not configured on the server",
+        )
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid Bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    provided = authorization[len("Bearer "):].strip()
+    if not hmac.compare_digest(provided, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Bearer token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return provided
 
 
 logger = logging.getLogger(__name__)

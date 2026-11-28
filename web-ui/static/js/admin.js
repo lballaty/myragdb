@@ -112,6 +112,15 @@ function formatUptime(seconds) {
 }
 
 // Start Meilisearch
+function getAdminAuthHeaders(baseHeaders = { 'Content-Type': 'application/json' }) {
+    let token = localStorage.getItem('myragdb_api_token') || '';
+    if (!token) {
+        token = window.prompt('Enter MyRAGDB API admin token (MYRAGDB_API_TOKEN):') || '';
+        if (token) localStorage.setItem('myragdb_api_token', token);
+    }
+    return token ? { ...baseHeaders, Authorization: `Bearer ${token}` } : baseHeaders;
+}
+
 async function startMeilisearch() {
     try {
         const startButton = document.getElementById('meili-start-button');
@@ -122,7 +131,7 @@ async function startMeilisearch() {
 
         const response = await fetch('/api/v1/meilisearch/start', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAdminAuthHeaders(),
             body: JSON.stringify({ wait_for_ready: true, timeout_seconds: 30 })
         });
 
@@ -162,7 +171,7 @@ async function stopMeilisearch() {
 
         const response = await fetch('/api/v1/meilisearch/stop', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' }
+            headers: getAdminAuthHeaders()
         });
 
         const result = await response.json();

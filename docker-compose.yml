@@ -33,14 +33,14 @@ services:
       - myragdb-network
     command: python -m myragdb.api.server
 
-  # Meilisearch for keyword search
+  # Meilisearch for keyword search (pinned to match host v1.31.0)
   meilisearch:
-    image: getmeili/meilisearch:v1.6.0
+    image: getmeili/meilisearch:v1.31.0
     ports:
       - "7700:7700"
     environment:
       - MEILI_ENV=development
-      - MEILI_MASTER_KEY=development-key
+      - MEILI_MASTER_KEY=${MEILISEARCH_MASTER_KEY:?MEILISEARCH_MASTER_KEY is required}
     volumes:
       - meilisearch-data:/meili_data
     networks:
@@ -51,9 +51,9 @@ services:
       timeout: 5s
       retries: 3
 
-  # Chroma for vector search
+  # Chroma for vector search (pinned to 0.4.24 matching requirements)
   chroma:
-    image: ghcr.io/chroma-core/chroma:latest
+    image: ghcr.io/chroma-core/chroma:0.4.24
     ports:
       - "8000:8000"
     volumes:
@@ -66,25 +66,6 @@ services:
       - CHROMA_DB_IMPL=duckdb+parquet
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/heartbeat"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
-  # PostgreSQL for metadata
-  postgres:
-    image: postgres:15-alpine
-    ports:
-      - "5432:5432"
-    environment:
-      - POSTGRES_DB=myragdb
-      - POSTGRES_USER=myragdb
-      - POSTGRES_PASSWORD=myragdb-dev-password
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-    networks:
-      - myragdb-network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U myragdb"]
       interval: 10s
       timeout: 5s
       retries: 3

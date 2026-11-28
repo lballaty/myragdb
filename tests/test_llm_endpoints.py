@@ -437,10 +437,17 @@ class TestLLMHealthEndpoint:
 class TestHealthEndpointEnhancement:
     """Tests for enhanced /health endpoint with LLM checks."""
 
+    @patch('urllib.request.urlopen')
     @patch('myragdb.api.server.get_search_engines')
     @patch('myragdb.api.server.get_llm_services')
-    def test_health_all_components_healthy(self, mock_llm_services, mock_search_services, client):
+    def test_health_all_components_healthy(self, mock_llm_services, mock_search_services, mock_urlopen, client):
         """Test health check when all components are healthy."""
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = b'{"status":"available"}'
+        mock_resp.__enter__ = MagicMock(return_value=mock_resp)
+        mock_resp.__exit__ = MagicMock(return_value=False)
+        mock_urlopen.return_value = mock_resp
+
         # Mock search engines
         mock_keyword_indexer = MagicMock()
         mock_vector_indexer = MagicMock()
@@ -474,10 +481,17 @@ class TestHealthEndpointEnhancement:
         assert "ChromaDB" in data["message"]
         assert "gemini" in data["message"]
 
+    @patch('urllib.request.urlopen')
     @patch('myragdb.api.server.get_search_engines')
     @patch('myragdb.api.server.get_llm_services')
-    def test_health_search_ok_llm_unhealthy(self, mock_llm_services, mock_search_services, client):
+    def test_health_search_ok_llm_unhealthy(self, mock_llm_services, mock_search_services, mock_urlopen, client):
         """Test health check when search is healthy but LLM is unhealthy."""
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = b'{"status":"available"}'
+        mock_resp.__enter__ = MagicMock(return_value=mock_resp)
+        mock_resp.__exit__ = MagicMock(return_value=False)
+        mock_urlopen.return_value = mock_resp
+
         # Mock healthy search engines
         mock_keyword_indexer = MagicMock()
         mock_vector_indexer = MagicMock()

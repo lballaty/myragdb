@@ -92,7 +92,7 @@ Comprehensive grep searches confirmed:
 
 ### ✅ API Authentication Configured
 - Meilisearch runs on port 7700
-- Master key: `myragdb_dev_key_2026` (configured in `config.py`)
+- Master key: `<set-MEILISEARCH_MASTER_KEY>` (configured in `config.py`)
 - Indexer uses config defaults automatically
 
 ---
@@ -102,7 +102,7 @@ Comprehensive grep searches confirmed:
 ```
 FastAPI Server (Port 3003)
 ├── Meilisearch (Keyword Search) - Port 7700
-│   ├── Master Key: myragdb_dev_key_2026
+│   ├── Master Key: <set-MEILISEARCH_MASTER_KEY>
 │   ├── Index: files
 │   └── Searchable: file_name, folder_name, content
 ├── ChromaDB (Vector Search)
@@ -211,13 +211,13 @@ All blocking issues from the Whoosh migration have been resolved.
 ```python
 # Lines 112-115
 meilisearch_host: str = "http://localhost:7700"
-meilisearch_api_key: str = "myragdb_dev_key_2026"
+meilisearch_api_key: str = "<set-MEILISEARCH_MASTER_KEY>"
 meilisearch_index: str = "files"
 ```
 
 ### Meilisearch Startup (`scripts/start_meilisearch.sh`)
 ```bash
-MASTER_KEY="myragdb_dev_key_2026"
+MASTER_KEY="<set-MEILISEARCH_MASTER_KEY>"
 meilisearch \
   --db-path /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/data/meilisearch \
   --master-key "$MASTER_KEY" \

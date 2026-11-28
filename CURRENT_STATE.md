@@ -57,7 +57,7 @@ The Whoosh → Meilisearch migration is complete. The system is fully functional
 ### Meilisearch (from `src/myragdb/config.py` lines 112-115)
 ```python
 meilisearch_host: str = "http://localhost:7700"
-meilisearch_api_key: str = "myragdb_dev_key_2026"
+meilisearch_api_key: str = "<set-MEILISEARCH_MASTER_KEY>"
 meilisearch_index: str = "files"
 ```
 
@@ -185,7 +185,7 @@ indexer = MeilisearchIndexer()
 
 # Result:
 # - host: http://localhost:7700
-# - api_key: myragdb_dev_key_2026
+# - api_key: <set-MEILISEARCH_MASTER_KEY>
 # - index_name: files
 ```
 
@@ -239,7 +239,7 @@ indexer = MeilisearchIndexer(
 # Or manually:
 meilisearch \
   --db-path /path/to/data/meilisearch \
-  --master-key "myragdb_dev_key_2026" \
+  --master-key "<set-MEILISEARCH_MASTER_KEY>" \
   --max-indexing-memory 34359738368 \
   --http-addr 127.0.0.1:7700
 ```

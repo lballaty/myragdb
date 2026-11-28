@@ -14,7 +14,7 @@
       "host": "127.0.0.1",
       "description": "Meilisearch - Keyword search engine (BM25 replacement)",
       "health_endpoint": "/health",
-      "master_key": "myragdb_dev_key_2026",
+      "master_key_env": "MEILISEARCH_MASTER_KEY",
       "max_indexing_memory": "34359738368",
       "max_indexing_threads": 10,
       "startup_script": "scripts/start_meilisearch.sh"

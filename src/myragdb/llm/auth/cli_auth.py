@@ -118,7 +118,7 @@ class CLIAuthManager:
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.post(
                     "https://oauth2.googleapis.com/device/code",
                     data={
@@ -150,7 +150,7 @@ class CLIAuthManager:
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.post(
                     "https://api.openai.com/v1/auth/device",
                     headers={
@@ -184,7 +184,7 @@ class CLIAuthManager:
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.post(
                     "https://auth.anthropic.com/device",
                     headers={
@@ -259,7 +259,7 @@ class CLIAuthManager:
             try:
                 await asyncio.sleep(current_interval)
 
-                async with httpx.AsyncClient() as client:
+                async with httpx.AsyncClient(timeout=30.0) as client:
                     response = await client.post(
                         "https://oauth2.googleapis.com/token",
                         data={
@@ -330,7 +330,7 @@ class CLIAuthManager:
             try:
                 await asyncio.sleep(current_interval)
 
-                async with httpx.AsyncClient() as client:
+                async with httpx.AsyncClient(timeout=30.0) as client:
                     response = await client.post(
                         "https://api.openai.com/v1/auth/token",
                         headers={"Content-Type": "application/json"},
@@ -401,7 +401,7 @@ class CLIAuthManager:
             try:
                 await asyncio.sleep(current_interval)
 
-                async with httpx.AsyncClient() as client:
+                async with httpx.AsyncClient(timeout=30.0) as client:
                     response = await client.post(
                         "https://auth.anthropic.com/token",
                         headers={"Content-Type": "application/json"},

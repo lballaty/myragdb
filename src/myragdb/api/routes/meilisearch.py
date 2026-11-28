@@ -10,7 +10,8 @@ import time
 import logging
 from pathlib import Path
 from typing import List
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from myragdb.api.middleware import require_admin_token
 import requests
 
 from myragdb.api.models import (
@@ -30,7 +31,11 @@ MEILISEARCH_HOST = os.getenv("MEILISEARCH_HOST", "http://localhost:7700")
 MEILISEARCH_PID_FILE = Path.cwd() / ".meilisearch.pid"
 MEILISEARCH_LOG_FILE = Path("/tmp/meilisearch.log")
 MEILISEARCH_DATA_DIR = Path.cwd() / "data" / "meilisearch"
-MEILISEARCH_MASTER_KEY = os.getenv("MEILISEARCH_MASTER_KEY", "myragdb_dev_key_2026")
+
+
+def get_meilisearch_master_key() -> str:
+    """Return MEILISEARCH_MASTER_KEY or fail loudly if unset."""
+    return settings.require_meilisearch_master_key()
 
 
 def is_meilisearch_running() -> bool:
@@ -135,7 +140,7 @@ async def get_meilisearch_status():
         )
 
 
-@router.post("/start", response_model=MeilisearchStartResponse)
+@router.post("/start", response_model=MeilisearchStartResponse, dependencies=[Depends(require_admin_token)])
 async def start_meilisearch(request: MeilisearchStartRequest = MeilisearchStartRequest()):
     """
     Start Meilisearch service.
@@ -161,7 +166,7 @@ async def start_meilisearch(request: MeilisearchStartRequest = MeilisearchStartR
             [
                 "meilisearch",
                 "--db-path", str(MEILISEARCH_DATA_DIR),
-                "--master-key", MEILISEARCH_MASTER_KEY,
+                "--master-key", get_meilisearch_master_key(),
                 "--max-indexing-memory", "34359738368",  # 32 GiB
                 "--max-indexing-threads", "10",
                 "--http-addr", "127.0.0.1:7700",
@@ -217,7 +222,7 @@ async def start_meilisearch(request: MeilisearchStartRequest = MeilisearchStartR
         )
 
 
-@router.post("/stop", response_model=MeilisearchStopResponse)
+@router.post("/stop", response_model=MeilisearchStopResponse, dependencies=[Depends(require_admin_token)])
 async def stop_meilisearch():
     """
     Stop Meilisearch service.

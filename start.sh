@@ -26,7 +26,7 @@ echo -e "${BLUE}📊 Checking Meilisearch status...${NC}"
 
 # Meilisearch configuration (from start_meilisearch.sh)
 MEILI_DATA_DIR="$SCRIPT_DIR/data/meilisearch"
-MEILI_MASTER_KEY="myragdb_dev_key_2026"
+MEILI_MASTER_KEY="${MEILISEARCH_MASTER_KEY:?MEILISEARCH_MASTER_KEY environment variable is required}"
 MEILI_MAX_MEMORY=34359738368  # 32 GiB in bytes
 MEILI_INDEX_THREADS=10        # M4 Max optimization
 

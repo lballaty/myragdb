@@ -29,7 +29,7 @@ def temp_directory():
 def test_create_directory(client, temp_directory):
     """Test creating a new directory."""
     response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Test Directory",
@@ -52,7 +52,7 @@ def test_create_directory(client, temp_directory):
 def test_create_directory_nonexistent_path(client):
     """Test creating directory with non-existent path."""
     response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": "/nonexistent/path/to/directory",
             "name": "Invalid Directory",
@@ -69,7 +69,7 @@ def test_create_directory_duplicate(client, temp_directory):
     """Test creating duplicate directory returns conflict."""
     # Create first directory
     response1 = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Test Directory",
@@ -81,7 +81,7 @@ def test_create_directory_duplicate(client, temp_directory):
 
     # Try to create duplicate
     response2 = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Duplicate Directory",
@@ -97,7 +97,7 @@ def test_list_directories(client, temp_directory):
     """Test listing directories."""
     # Create a directory
     create_response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Test Directory",
@@ -108,7 +108,7 @@ def test_list_directories(client, temp_directory):
     assert create_response.status_code == 200
 
     # List all directories
-    list_response = client.get("/directories")
+    list_response = client.get("/api/v1/directories")
     assert list_response.status_code == 200
     data = list_response.json()
     assert isinstance(data, list)
@@ -120,7 +120,7 @@ def test_list_directories_enabled_only(client, temp_directory):
     """Test listing only enabled directories."""
     # Create enabled directory
     response1 = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Enabled Directory",
@@ -134,7 +134,7 @@ def test_list_directories_enabled_only(client, temp_directory):
     # Create disabled directory
     with tempfile.TemporaryDirectory() as tmpdir2:
         response2 = client.post(
-            "/directories",
+            "/api/v1/directories",
             json={
                 "path": tmpdir2,
                 "name": "Disabled Directory",
@@ -145,7 +145,7 @@ def test_list_directories_enabled_only(client, temp_directory):
         assert response2.status_code == 200
 
     # List enabled only
-    list_response = client.get("/directories?enabled_only=true")
+    list_response = client.get("/api/v1/directories?enabled_only=true")
     assert list_response.status_code == 200
     data = list_response.json()
 
@@ -163,7 +163,7 @@ def test_get_directory(client, temp_directory):
     """Test getting a specific directory."""
     # Create directory
     create_response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Test Directory",
@@ -175,7 +175,7 @@ def test_get_directory(client, temp_directory):
     directory_id = create_response.json()["id"]
 
     # Get directory
-    get_response = client.get(f"/directories/{directory_id}")
+    get_response = client.get(f"/api/v1/directories/{directory_id}")
     assert get_response.status_code == 200
     data = get_response.json()
     assert data["id"] == directory_id
@@ -185,7 +185,7 @@ def test_get_directory(client, temp_directory):
 
 def test_get_directory_not_found(client):
     """Test getting non-existent directory."""
-    response = client.get("/directories/99999")
+    response = client.get("/api/v1/directories/99999")
     assert response.status_code == 404
     assert "not found" in response.json()["detail"]
 
@@ -194,7 +194,7 @@ def test_update_directory(client, temp_directory):
     """Test updating directory settings."""
     # Create directory
     create_response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Original Name",
@@ -209,7 +209,7 @@ def test_update_directory(client, temp_directory):
 
     # Update directory (path must be the same - DirectoryRequest includes path but it shouldn't change)
     update_response = client.patch(
-        f"/directories/{directory_id}",
+        f"/api/v1/directories/{directory_id}",
         json={
             "path": original_path,  # Keep the same path
             "name": "Updated Name",
@@ -226,7 +226,7 @@ def test_update_directory(client, temp_directory):
     assert data["notes"] == "Updated notes"
 
     # Verify update persisted
-    get_response = client.get(f"/directories/{directory_id}")
+    get_response = client.get(f"/api/v1/directories/{directory_id}")
     assert get_response.status_code == 200
     data = get_response.json()
     assert data["name"] == "Updated Name"
@@ -236,7 +236,7 @@ def test_delete_directory(client, temp_directory):
     """Test deleting a directory."""
     # Create directory
     create_response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Test Directory",
@@ -248,14 +248,14 @@ def test_delete_directory(client, temp_directory):
     directory_id = create_response.json()["id"]
 
     # Delete directory
-    delete_response = client.delete(f"/directories/{directory_id}")
+    delete_response = client.delete(f"/api/v1/directories/{directory_id}")
     assert delete_response.status_code == 200
     data = delete_response.json()
     assert data["status"] == "success"
     assert data["directory_id"] == directory_id
 
     # Verify it's deleted
-    get_response = client.get(f"/directories/{directory_id}")
+    get_response = client.get(f"/api/v1/directories/{directory_id}")
     assert get_response.status_code == 404
 
 
@@ -263,7 +263,7 @@ def test_reindex_directory(client, temp_directory):
     """Test reindex endpoint."""
     # Create directory
     create_response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Test Directory",
@@ -276,7 +276,7 @@ def test_reindex_directory(client, temp_directory):
 
     # Request reindex
     reindex_response = client.post(
-        f"/directories/{directory_id}/reindex?index_keyword=true&index_vector=true&full_rebuild=false"
+        f"/api/v1/directories/{directory_id}/reindex?index_keyword=true&index_vector=true&full_rebuild=false"
     )
     assert reindex_response.status_code == 200
     data = reindex_response.json()
@@ -289,7 +289,7 @@ def test_reindex_directory_invalid_index_type(client, temp_directory):
     """Test reindex with no index type selected."""
     # Create directory
     create_response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Test Directory",
@@ -302,7 +302,7 @@ def test_reindex_directory_invalid_index_type(client, temp_directory):
 
     # Request reindex with no index types
     reindex_response = client.post(
-        f"/directories/{directory_id}/reindex?index_keyword=false&index_vector=false"
+        f"/api/v1/directories/{directory_id}/reindex?index_keyword=false&index_vector=false"
     )
     assert reindex_response.status_code == 400
     assert "At least one index type" in reindex_response.json()["detail"]
@@ -318,7 +318,7 @@ def test_discover_directory_structure(client, temp_directory):
 
     # Create directory
     create_response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Test Directory",
@@ -330,7 +330,7 @@ def test_discover_directory_structure(client, temp_directory):
     directory_id = create_response.json()["id"]
 
     # Discover structure
-    discover_response = client.get(f"/directories/{directory_id}/discover?max_depth=3")
+    discover_response = client.get(f"/api/v1/directories/{directory_id}/discover?max_depth=3")
     assert discover_response.status_code == 200
     data = discover_response.json()
     assert data["is_directory"] is True
@@ -341,7 +341,7 @@ def test_directory_with_stats(client, temp_directory):
     """Test that directory includes stats when available."""
     # Create directory
     create_response = client.post(
-        "/directories",
+        "/api/v1/directories",
         json={
             "path": temp_directory,
             "name": "Test Directory",

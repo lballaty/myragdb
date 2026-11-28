@@ -13,11 +13,13 @@ import yaml
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 import uvicorn
+
+from myragdb.api.middleware import require_admin_token
 
 from myragdb.api.models import (
     SearchRequest,
@@ -310,10 +312,10 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
-# Add CORS middleware for local development
+# Add CORS middleware restricted to local Web UI origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, restrict this
+    allow_origins=["http://localhost:3003", "http://127.0.0.1:3003"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -684,7 +686,7 @@ async def get_version():
     }
 
 
-@app.post("/admin/restart")
+@app.post("/admin/restart", dependencies=[Depends(require_admin_token)])
 async def restart_server(background_tasks: BackgroundTasks):
     """
     Restart the MyRAGDB server process.
@@ -721,7 +723,7 @@ async def restart_server(background_tasks: BackgroundTasks):
     }
 
 
-@app.post("/admin/stop-services")
+@app.post("/admin/stop-services", dependencies=[Depends(require_admin_token)])
 async def stop_services():
     """
     Stop Meilisearch and MCP middleware. API server stays running (it is the control plane).
@@ -762,7 +764,7 @@ async def stop_services():
     return results
 
 
-@app.post("/admin/start-services")
+@app.post("/admin/start-services", dependencies=[Depends(require_admin_token)])
 async def start_services():
     """
     Start Meilisearch and MCP middleware. Cleans up any duplicate/stale
@@ -817,11 +819,12 @@ async def start_services():
         if meili_bin:
             data_dir = str(repo_root / "data" / "meilisearch")
             Path(data_dir).mkdir(parents=True, exist_ok=True)
+            master_key = settings.require_meilisearch_master_key()
             subprocess.Popen(
                 [
                     meili_bin,
                     "--db-path", data_dir,
-                    "--master-key", "myragdb_dev_key_2026",
+                    "--master-key", master_key,
                     "--max-indexing-memory", "34359738368",
                     "--max-indexing-threads", "10",
                     "--http-addr", "127.0.0.1:7700",
@@ -1024,7 +1027,7 @@ async def get_repositories():
         raise HTTPException(status_code=500, detail=f"Error loading repositories: {str(e)}")
 
 
-@app.post("/repositories/discover", response_model=DiscoverResponse)
+@app.post("/repositories/discover", response_model=DiscoverResponse, dependencies=[Depends(require_admin_token)])
 async def discover_repositories(request: DiscoverRequest):
     """
     Discover git repositories in a directory tree.
@@ -1102,7 +1105,7 @@ async def discover_repositories(request: DiscoverRequest):
         raise HTTPException(status_code=500, detail=f"Error discovering repositories: {str(e)}")
 
 
-@app.post("/repositories/add-batch", response_model=AddRepositoriesResponse)
+@app.post("/repositories/add-batch", response_model=AddRepositoriesResponse, dependencies=[Depends(require_admin_token)])
 async def add_repositories_batch(request: AddRepositoriesRequest):
     """
     Add multiple repositories to configuration.
@@ -1338,7 +1341,7 @@ async def update_repository_settings(
         raise HTTPException(status_code=500, detail=f"Error updating repository: {str(e)}")
 
 
-@app.delete("/repositories/{repo_name}")
+@app.delete("/repositories/{repo_name}", dependencies=[Depends(require_admin_token)])
 async def delete_repository(repo_name: str):
     """
     Remove repository from configuration.
@@ -2200,7 +2203,7 @@ def run_vector_index(
         raise
 
 
-@app.post("/reindex", response_model=ReindexResponse)
+@app.post("/reindex", response_model=ReindexResponse, dependencies=[Depends(require_admin_token)])
 async def reindex(request: ReindexRequest):
     """
     Trigger re-indexing of selected or all repositories.
@@ -2284,7 +2287,7 @@ async def reindex(request: ReindexRequest):
     )
 
 
-@app.post("/stop-indexing", response_model=StopIndexingResponse)
+@app.post("/stop-indexing", response_model=StopIndexingResponse, dependencies=[Depends(require_admin_token)])
 async def stop_indexing(request: StopIndexingRequest):
     """
     Request graceful stop of running indexing operations.

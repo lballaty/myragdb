@@ -8,7 +8,7 @@ set -e
 
 # Configuration for M4 Max (128GB RAM)
 DATA_DIR="/Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/data/meilisearch"
-MASTER_KEY="myragdb_dev_key_2026"
+MASTER_KEY="${MEILISEARCH_MASTER_KEY:?MEILISEARCH_MASTER_KEY environment variable is required}"
 MAX_MEMORY=34359738368  # 32 GiB in bytes
 INDEX_THREADS=10        # M4 Max optimization (8-10 threads)
 

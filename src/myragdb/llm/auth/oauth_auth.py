@@ -208,7 +208,7 @@ class GoogleOAuthProvider(OAuthProviderBase):
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.post(
                     self.TOKEN_URL,
                     data={
@@ -249,7 +249,7 @@ class GoogleOAuthProvider(OAuthProviderBase):
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.post(
                     self.TOKEN_URL,
                     data={
@@ -289,7 +289,7 @@ class GoogleOAuthProvider(OAuthProviderBase):
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.get(
                     self.VALIDATE_URL,
                     params={"access_token": access_token}
@@ -349,7 +349,7 @@ class OpenAIOAuthProvider(OAuthProviderBase):
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.post(
                     self.TOKEN_URL,
                     data={
@@ -402,7 +402,7 @@ class OpenAIOAuthProvider(OAuthProviderBase):
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.get(
                     self.VALIDATE_URL,
                     headers={"Authorization": f"Bearer {access_token}"}
@@ -462,7 +462,7 @@ class AnthropicOAuthProvider(OAuthProviderBase):
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.post(
                     self.TOKEN_URL,
                     data={
@@ -515,7 +515,7 @@ class AnthropicOAuthProvider(OAuthProviderBase):
         import httpx
 
         try:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 response = await client.get(
                     self.VALIDATE_URL,
                     headers={"Authorization": f"Bearer {access_token}"}

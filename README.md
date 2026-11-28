@@ -1,5 +1,7 @@
 # MyRAGDB
 
+Security owner: [SECURITY-REQUIREMENTS.md](SECURITY-REQUIREMENTS.md) — SEC-2026-09-08 requirements for USA/UK/EU deployment profiles; requirements and evidence obligations, not a claim of completed compliance.
+
 **File:** /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/README.md
 **Description:** Hybrid search system for semantic code and documentation discovery
 **Author:** Libor Ballaty <libor@arionetworks.com>
@@ -700,7 +702,7 @@ Create `.env` file (use `.env.example` as template):
 
 ```bash
 # Meilisearch Configuration
-MEILI_MASTER_KEY=myragdb_dev_key_2026
+MEILI_MASTER_KEY=<set-MEILISEARCH_MASTER_KEY>
 MEILI_HOST=http://localhost:7700
 
 # MyRAGDB Configuration
@@ -888,7 +890,7 @@ which meilisearch
 brew install meilisearch
 
 # Manually start Meilisearch
-meilisearch --master-key myragdb_dev_key_2026 --db-path ./data/meilisearch
+meilisearch --master-key <set-MEILISEARCH_MASTER_KEY> --db-path ./data/meilisearch
 ```
 
 #### **Import Errors**
