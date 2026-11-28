@@ -1,0 +1,87 @@
+plan:
+  title: MyRAGDB Phase B — Retire agent/cloud-LLM auth, consolidate onto Meilisearch hybrid with local embedder, and integrate Graphify
+  repo_root: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb
+  assignment_id: gfc-2026-11-28-myragdb-phase-b-plan
+  constraints:
+    - "HARD BOUNDARY: No files outside /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb may be modified, created, or deleted. Any required graphify changes must be proposed via /Users/liborballaty/.ai-dev-dotfiles/.coordination/fleets/graphify/mailbox/_inbound-from-myragdb.md."
+    - "EDITING RULE: Deterministic edits only (no inline text.replace() scripts on source files), inspect git diff after each edit, standard headers on new files, path-form commits with VERSION bump + CHANGELOG entry."
+    - "LOCAL MODEL CAPACITY: Must check and reserve local-model runtime capacity via /Users/liborballaty/.ai-dev-dotfiles/tools/local-model-capacity.py per LOCAL-MODEL-COORDINATION-CONTRACT.md before running local embedding bulk indexing."
+    - "KEY ROTATION: Published Meilisearch key (3c3a6e3) rotation is deferred until Phase B cutover is verified stable, then rotated first before cleaning any remaining references."
+    - "HERMETIC TESTS: All pytest runs must keep live data/ untouched (verified via before/after SHA-256 checksums)."
+  goal_validation:
+    - Full backups of 9.5 GB data/meilisearch/ and 42 GB data/indexes/vectors/ exist with verified SHA-256 manifests before any engine change
+    - myragdb.api.server and myragdb.cli import cleanly with src/myragdb/agent/ and src/myragdb/llm/auth/ retired
+    - Meilisearch 1.31.0 native hybrid search passes relevance comparison (>= 85% top-5 overlap or MRR >= 0.90 against baseline)
+    - Graphify summaries (graphify-out/GRAPH_REPORT.md, wiki/, graph.json AST boundaries) are indexed into MyRAGDB while Graphify remains the structural MCP plane
+    - Full hermetic pytest suite exits 0 with live data/ checksums unchanged by tests
+
+  steps:
+    - id: reserve-phase-b-files
+      description: Reserve all existing and new files Phase B will edit via queuectl
+      command: queuectl reserve --agent "${QUEUECTL_AGENT:-myragdb-lead-fba864}" --working-on "MyRAGDB Phase B consolidation and GraphRAG" --files /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/VERSION /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/CHANGELOG.md /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/setup.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/requirements.txt /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/mcp_server/__init__.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/mcp_server/server.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/version.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/config.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/api/server.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/api/agent_routes.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/api/auth_routes.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/auth/auth_manager.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/cli/agent_commands.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/indexers/meilisearch_indexer.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/indexers/hybrid_engine.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/config/repositories.yaml /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/Dockerfile /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/docker-compose.yml /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/docs/REPO-TOPOLOGY.md /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/docs/REPO-OPERATING-FACTS.md
+      validation: queuectl show --format json | grep -q "MyRAGDB Phase B consolidation"
+      depends_on: []
+      fatal_on_failure: true
+
+    - id: backup-large-stores
+      description: Back up the 9.5 GB Meilisearch index and 42 GB ChromaDB vector store with SHA-256 manifest before any engine or schema change
+      command: mkdir -p /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/backups/phase-b-pre-cutover && tar -cf /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/backups/phase-b-pre-cutover/meilisearch-and-vectors-2026-11-28.tar -C /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb data/meilisearch data/indexes/vectors data/file_metadata.db data/observability.db && (cd /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/backups/phase-b-pre-cutover && shasum -a 256 meilisearch-and-vectors-2026-11-28.tar > SHA256SUMS)
+      validation: (cd /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/backups/phase-b-pre-cutover && shasum -a 256 -c SHA256SUMS)
+      depends_on: [reserve-phase-b-files]
+      fatal_on_failure: true
+
+    - id: capture-relevance-baseline
+      description: Create curated cross-repo benchmark queries and record baseline top-5 search results from the current Meilisearch + ChromaDB engine
+      command: "Write /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/benchmarks/phase-b-relevance-queries.json (15+ real code and doc queries) and run baseline capture into backups/phase-b-pre-cutover/baseline-results.json"
+      validation: test -s /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/benchmarks/phase-b-relevance-queries.json && test -s /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/backups/phase-b-pre-cutover/baseline-results.json
+      depends_on: [backup-large-stores]
+      fatal_on_failure: true
+
+    - id: retire-agent-and-llm-auth-cleanly
+      description: Retire src/myragdb/agent/ and src/myragdb/llm/auth/ and cleanly remove/update all callers in server.py, agent_routes.py, auth_routes.py, cli/agent_commands.py, auth_manager.py, and tests with zero broken imports
+      command: "Deterministic edits removing agent/ and llm/auth/ imports and endpoints from server.py, cli/, auth/, and tests; archive retired trees under archive/phase-b-retired/ and verify clean Python import of myragdb.api.server"
+      validation: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/python -c "import myragdb.api.server; print('IMPORT_OK')" && /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/pytest /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_directory_endpoints.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_phase_a_security.py -q
+      depends_on: [capture-relevance-baseline]
+      fatal_on_failure: true
+
+    - id: configure-meilisearch-hybrid-and-exclusions
+      description: Configure Meilisearch 1.31.0 native hybrid embedder (local HuggingFace model) and enforce strict venv/node_modules/build/data exclusions in config/repositories.yaml
+      command: "Deterministic edits to src/myragdb/indexers/meilisearch_indexer.py, src/myragdb/indexers/hybrid_engine.py, src/myragdb/config.py, and config/repositories.yaml to enable Meilisearch native hybrid search (semanticRatio) and decouple ChromaDB"
+      validation: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/pytest /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/ -q -k "hybrid or meilisearch or directory or security"
+      depends_on: [retire-agent-and-llm-auth-cleanly]
+      fatal_on_failure: true
+
+    - id: reserve-local-capacity-and-reindex
+      description: Admit local embedding workload via local-model-capacity.py per LOCAL-MODEL-COORDINATION-CONTRACT.md, run full staging reindex into Meilisearch hybrid index, and release capacity reservation
+      command: "python3 /Users/liborballaty/.ai-dev-dotfiles/tools/local-model-capacity.py check --required-mb 4096 && run scripts/reindex_meilisearch_hybrid.py --index files_hybrid_v2 --staging"
+      validation: curl -fsS -H "Authorization: Bearer $MEILISEARCH_MASTER_KEY" http://127.0.0.1:7700/indexes/files_hybrid_v2/stats | grep -q "numberOfDocuments"
+      depends_on: [configure-meilisearch-hybrid-and-exclusions]
+      fatal_on_failure: true
+
+    - id: verify-relevance-threshold-or-rollback
+      description: Run relevance comparison on staging index vs baseline-results.json; abort and trigger rollback if top-5 overlap < 85% or MRR < 0.90
+      command: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/python /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/scripts/compare_relevance.py --baseline /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/backups/phase-b-pre-cutover/baseline-results.json --candidate-index files_hybrid_v2 --min-overlap 0.85 --min-mrr 0.90
+      validation: test -s /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/backups/phase-b-pre-cutover/relevance-report.json
+      depends_on: [reserve-local-capacity-and-reindex]
+      fatal_on_failure: true
+
+    - id: integrate-graphify-ingestion
+      description: Add read-only Graphify ingestion adapter (graphify-out/GRAPH_REPORT.md, wiki/*.md, graph.json node/community summaries + AST source_location) and document Graphify as the structural MCP plane
+      command: "Write src/myragdb/indexers/graphify_adapter.py with unit tests in tests/test_graphify_adapter.py; update mcp_server/server.py tool descriptions; if any graphify repo change is needed, send _inbound-from-myragdb.md proposal to graphify lead"
+      validation: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/pytest /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_graphify_adapter.py -q
+      depends_on: [verify-relevance-threshold-or-rollback]
+      fatal_on_failure: true
+
+    - id: cutover-cleanup-and-sync-manifests
+      description: Swap Meilisearch index alias to files_hybrid_v2, remove ChromaDB from requirements.txt/setup.py/docker-compose.yml, rotate MEILISEARCH_MASTER_KEY post-cutover if operator confirms, and update docs/REPO-TOPOLOGY.md
+      command: "Deterministic edits to requirements.txt, setup.py, Dockerfile, docker-compose.yml, docs/REPO-TOPOLOGY.md, and docs/REPO-OPERATING-FACTS.md; verify rollback script scripts/rollback_phase_b.sh against backup manifest"
+      validation: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/pip check && test -x /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/scripts/rollback_phase_b.sh
+      depends_on: [integrate-graphify-ingestion]
+      fatal_on_failure: true
+
+    - id: verify-bump-commit-and-release
+      description: Run full hermetic pytest suite, verify live data/ untouched by tests, bump VERSION + CHANGELOG.md, commit Phase B in path-form, and release queuectl locks
+      command: "Run pytest, verify data/ test isolation, python3 /Users/liborballaty/.ai-dev-dotfiles/tools/version-bump.py, update CHANGELOG.md, git commit <paths>, and queuectl release"
+      validation: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/pytest /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/ -q
+      depends_on: [cutover-cleanup-and-sync-manifests]
+      fatal_on_failure: true
