@@ -1,0 +1,80 @@
+plan:
+  title: MyRAGDB Phase A — Hermetic tests, security hardening, checksummed vendoring, Docker fix, and governance docs
+  repo_root: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb
+  constraints:
+    - "HARD BOUNDARY: No files outside /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb may be modified, created, or deleted."
+    - "EDITING RULE: Use deterministic editor/file edits (no inline text.replace() scripts on source files), inspect git diff after each edit, add standard headers to new files, and commit in path-form with VERSION bump + CHANGELOG entry."
+    - "HERMETIC TESTS: Tests must use throwaway temp directories/DBs and assert live data/ is untouched."
+    - "PHASE B DEFERRED: Do not archive agent/ or llm/auth/, do not migrate ChromaDB/Meilisearch engines, do not rotate published keys, and do not integrate Graphify in this plan."
+  goal_validation:
+    - /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/pytest /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_directory_endpoints.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_llm_endpoints.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_agent_platform.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_cloud_llm_ui.py -q exits 0
+    - Live data/file_metadata.db and data/observability.db mtimes/checksums are unchanged by pytest
+    - Zero occurrences of myragdb_dev_key_2026 in config/ports.json, src/myragdb/api/routes/meilisearch.py, scripts/start_meilisearch.sh, or start.sh
+    - server.py restricts CORS to localhost/127.0.0.1:3003 and enforces local bearer auth on admin/mutating routes
+    - web-ui/index.html loads zero external CDN scripts and vendor JS matches recorded SHA-256 checksums
+    - docker build succeeds for Dockerfile
+    - AGENTS.md, docs/REPO-TOPOLOGY.md, docs/REPO-OPERATING-FACTS.md, and pytest.ini exist and are committed
+
+  steps:
+    - id: reserve-phase-a-files
+      description: Reserve all files Phase A will edit via queuectl
+      command: queuectl reserve --agent "${QUEUECTL_AGENT:-myragdb-lead-fba864}" --working-on "MyRAGDB Phase A hardening" --files /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/README.md /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/SECURITY-REQUIREMENTS.md /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/VERSION /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/CHANGELOG.md /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/api/server.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/api/middleware.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/api/routes/meilisearch.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/llm/auth/cli_auth.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/llm/auth/oauth_auth.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/config/ports.json /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/scripts/start_meilisearch.sh /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/start.sh /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/web-ui/index.html /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/Dockerfile /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/docker-compose.yml /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_directory_endpoints.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_llm_endpoints.py
+      validation: queuectl show --format json | grep -q "MyRAGDB Phase A hardening"
+      depends_on: []
+      fatal_on_failure: true
+
+    - id: add-pytest-ini-and-hermetic-fixtures
+      description: Create repo-local pytest.ini and tests/conftest.py redirecting SQLite/env state to throwaway temp paths and asserting live data/ is untouched
+      command: "Deterministic file writes: create /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/pytest.ini and /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/conftest.py, then verify rootdir and live data/ isolation"
+      validation: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/pytest /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/ --collect-only -q | grep -q "rootdir: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb"
+      depends_on: [reserve-phase-a-files]
+      fatal_on_failure: true
+
+    - id: fix-directory-and-llm-health-tests
+      description: Update tests/test_directory_endpoints.py to target /api/v1/directories with hermetic DB fixture and fix /llm/health mocks in tests/test_llm_endpoints.py
+      command: "Deterministic edits to /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_directory_endpoints.py and /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_llm_endpoints.py followed by pytest"
+      validation: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/pytest /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_directory_endpoints.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_llm_endpoints.py -q
+      depends_on: [add-pytest-ini-and-hermetic-fixtures]
+      fatal_on_failure: true
+
+    - id: remove-hardcoded-meilisearch-key
+      description: Remove myragdb_dev_key_2026 from all 4 locations with no fallback (fail loudly if MEILISEARCH_MASTER_KEY is unset) and run secret-impact.sh on commit 3c3a6e3
+      command: "Deterministic edits to config/ports.json:17, src/myragdb/api/routes/meilisearch.py:33, scripts/start_meilisearch.sh:11, and start.sh:29; run /Users/liborballaty/.ai-dev-dotfiles/tools/secret-impact.sh 3c3a6e3 in /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb"
+      validation: "! grep -rn 'myragdb_dev_key_2026' /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/config/ /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/ /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/scripts/ /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/start.sh"
+      depends_on: [reserve-phase-a-files]
+      fatal_on_failure: true
+
+    - id: harden-cors-admin-auth-and-httpx-timeouts
+      description: Restrict CORS in server.py to localhost/127.0.0.1:3003, add local bearer auth dependency on admin/mutating routes, and add explicit timeout= to all 13 httpx.AsyncClient() calls in cli_auth.py and oauth_auth.py
+      command: "Deterministic edits to src/myragdb/api/server.py, src/myragdb/api/middleware.py, src/myragdb/llm/auth/cli_auth.py, and src/myragdb/llm/auth/oauth_auth.py, plus negative auth tests"
+      validation: grep -q 'http://localhost:3003' /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/api/server.py && ! grep -q 'httpx.AsyncClient()' /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/llm/auth/cli_auth.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/llm/auth/oauth_auth.py
+      depends_on: [fix-directory-and-llm-health-tests]
+      fatal_on_failure: true
+
+    - id: vendor-webui-assets-with-checksums
+      description: Download chart.js@4.4.1 and marked@11.1.1 into web-ui/static/js/vendor/, record SHA-256 checksums, update web-ui/index.html, and verify zero external requests
+      command: "Download vendor scripts into /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/web-ui/static/js/vendor/, verify shasum -a 256, edit web-ui/index.html, and test local page load"
+      validation: test -s /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/web-ui/static/js/vendor/chart.umd.min.js && test -s /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/web-ui/static/js/vendor/marked.min.js && ! grep -q 'cdn.jsdelivr.net' /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/web-ui/index.html
+      depends_on: [reserve-phase-a-files]
+      fatal_on_failure: false
+
+    - id: fix-and-build-docker
+      description: Update Dockerfile (EXPOSE 3003, /health, libmagic1, web-ui/) and docker-compose.yml (pin chroma, align meilisearch v1.31.0, remove unused postgres) and build the image
+      command: "Deterministic edits to Dockerfile and docker-compose.yml, then docker build -t myragdb:phase-a /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb"
+      validation: grep -q 'EXPOSE 3003' /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/Dockerfile && docker image inspect myragdb:phase-a >/dev/null 2>&1
+      depends_on: [remove-hardcoded-meilisearch-key, vendor-webui-assets]
+      fatal_on_failure: false
+
+    - id: add-governance-docs
+      description: Create AGENTS.md, docs/REPO-TOPOLOGY.md, and docs/REPO-OPERATING-FACTS.md inside myragdb with standard headers
+      command: "Deterministic writes for /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/AGENTS.md, /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/docs/REPO-TOPOLOGY.md, and /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/docs/REPO-OPERATING-FACTS.md"
+      validation: test -f /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/AGENTS.md && test -f /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/docs/REPO-TOPOLOGY.md && test -f /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/docs/REPO-OPERATING-FACTS.md
+      depends_on: [reserve-phase-a-files]
+      fatal_on_failure: false
+
+    - id: verify-bump-commit-and-release
+      description: Run full hermetic pytest suite, bump VERSION via version-bump.py, update CHANGELOG.md, commit Phase A changes in path-form, and release queuectl locks
+      command: "Run pytest, python3 /Users/liborballaty/.ai-dev-dotfiles/tools/version-bump.py, update CHANGELOG.md, git commit <paths>, and queuectl release"
+      validation: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/venv/bin/pytest /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_directory_endpoints.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_llm_endpoints.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_agent_platform.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_cloud_llm_ui.py -q
+      depends_on: [harden-cors-admin-auth-and-httpx-timeouts, fix-and-build-docker, add-governance-docs]
+      fatal_on_failure: true
