@@ -60,7 +60,7 @@ if curl -s http://localhost:7700/health > /dev/null 2>&1; then
     echo -e "${GREEN}Meilisearch running successfully${NC}"
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo -e "URL:        ${BLUE}http://localhost:7700${NC}"
-    echo -e "Master Key: ${YELLOW}$MASTER_KEY${NC}"
+    echo -e "Master Key: ${YELLOW}configured${NC}"
     echo -e "PID:        ${YELLOW}$MEILI_PID${NC}"
     echo -e "Data:       ${BLUE}$DATA_DIR${NC}"
     echo ""

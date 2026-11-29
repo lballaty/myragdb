@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.1
+
+- **Meilisearch startup secret handling:** print only that the key is configured, and add a regression test that checks the startup output contains no master key.
+
 ## 2026.11.28.2
 
 - **Phase B pre-cutover work (agent retirement, Graphify adapter, staging/gate tooling):**
