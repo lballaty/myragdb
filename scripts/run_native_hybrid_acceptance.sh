@@ -70,6 +70,18 @@ select_port() {
     return 1
 }
 
+verify_port_ready() {
+    local candidate="$1"
+    if ! jq -e --argjson candidate "$candidate" '[.environments[].services[]?.port] | index($candidate) == null' "$REGISTRY" >/dev/null; then
+        echo "Refusing port $candidate because the registry now assigns it" >&2
+        return 1
+    fi
+    if lsof -nP -iTCP:"$candidate" -sTCP:LISTEN >/dev/null 2>&1; then
+        echo "Refusing port $candidate because it has a live listener" >&2
+        return 1
+    fi
+}
+
 MEILI_PORT="$(select_port)"
 API_PORT="$(select_port "$MEILI_PORT")"
 TEMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/myragdb-native-hybrid.XXXXXX")"
@@ -115,6 +127,7 @@ export MEILISEARCH_MASTER_KEY="$MASTER_KEY"
 export MEILISEARCH_HOST="$MEILI_HOST"
 
 # The key is inherited by Meilisearch as an environment variable, never placed in argv.
+verify_port_ready "$MEILI_PORT"
 (cd "$TEMP_ROOT" && MEILI_DB_PATH="$TEMP_ROOT/meilisearch" MEILI_MASTER_KEY="$MASTER_KEY" MEILI_HTTP_ADDR="127.0.0.1:$MEILI_PORT" MEILI_ENV=production MEILI_NO_ANALYTICS=true meilisearch >"$TEMP_ROOT/meilisearch.log" 2>&1) &
 MEILI_PID=$!
 for _ in $(seq 1 120); do
@@ -132,6 +145,7 @@ curl --silent --fail --max-time 2 "$MEILI_HOST/health" >/dev/null || { echo "Tem
 
 start_api() {
     local backend="$1"
+    verify_port_ready "$API_PORT"
     (cd "$TEMP_ROOT" && MYRAGDB_HOST=127.0.0.1 MYRAGDB_PORT="$API_PORT" MYRAGDB_WORKERS=1 MYRAGDB_SEARCH_BACKEND="$backend" MYRAGDB_DATA_DIR="$TEMP_ROOT/api-data" MYRAGDB_INDEX_DIR="$TEMP_ROOT/api-indexes" MYRAGDB_METADATA_DB="$TEMP_ROOT/api-data/metadata.sqlite" MYRAGDB_API_TOKEN=temporary-rehearsal-token MEILISEARCH_INDEX=files MEILISEARCH_HOST="$MEILI_HOST" MEILISEARCH_MASTER_KEY="$MASTER_KEY" "$PYTHON" -m myragdb.api.server >"$TEMP_ROOT/api-$backend.log" 2>&1) &
     API_PID=$!
 }

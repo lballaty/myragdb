@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.6
+
+- **Harness port revalidation:** verify both registry assignment and live listeners immediately before binding each disposable service port.
+
 ## 2026.11.29.5
 
 - **Harness port and browser isolation:** ensure each disposable service uses a distinct unassigned port from the declared pool, validate the pool before starting services, and load the browser page through the intercepted UI origin so no request reaches the production API.
