@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.16
+
+- **Browser smoke diagnostics:** capture temporary route-handler exceptions in the smoke result and abort failed requests cleanly instead of emitting repeated unhandled Playwright listener traces.
+
 ## 2026.11.29.15
 
 - **API process ownership:** use `exec` for the temporary API command so the harness tracks and signals the actual server PID during backend restarts.
