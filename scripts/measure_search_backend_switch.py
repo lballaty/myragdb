@@ -180,7 +180,8 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
                     route.abort()
 
             page.route("**/*", route_request)
-            page.goto(f"{api_url.rstrip('/')}/", wait_until="domcontentloaded", timeout=30000)
+            # Keep the page origin at the UI's configured host; routing prevents any request from reaching 3003.
+            page.goto("http://localhost:3003/", wait_until="domcontentloaded", timeout=30000)
             page.locator("#search-input").fill(marker_query)
             page.locator("#search-button").click()
             page.locator("#search-results").get_by_text(Path(expected_path).name, exact=False).wait_for(timeout=30000)

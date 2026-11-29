@@ -48,10 +48,19 @@ if [[ ! -x "$PYTHON" || "$(meilisearch --version)" != "meilisearch 1.31.0" ]]; t
     echo "Repository venv and Meilisearch 1.31.0 are required" >&2
     exit 2
 fi
+PORT_POOL="$(jq -er '.portRanges.devTestServers.available // empty' "$REGISTRY")" || {
+    echo "Port registry is missing portRanges.devTestServers.available" >&2
+    exit 1
+}
+[[ "$PORT_POOL" == *"7001-7199"* ]] || {
+    echo "Port registry no longer declares the harness candidate pool 7001-7199" >&2
+    exit 1
+}
 
 select_port() {
-    local candidate
+    local candidate excluded="${1:-}"
     for candidate in $(seq 7001 7199); do
+        [[ "$candidate" == "$excluded" ]] && continue
         jq -e --argjson candidate "$candidate" '[.environments[].services[]?.port] | index($candidate) == null' "$REGISTRY" >/dev/null || continue
         lsof -nP -iTCP:"$candidate" -sTCP:LISTEN >/dev/null 2>&1 && continue
         echo "$candidate"
@@ -61,13 +70,12 @@ select_port() {
     return 1
 }
 
+MEILI_PORT="$(select_port)"
+API_PORT="$(select_port "$MEILI_PORT")"
 TEMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/myragdb-native-hybrid.XXXXXX")"
 MASTER_KEY="$(openssl rand -hex 32)"
 MARKER="NativeHybridRehearsal$(date +%s)"
 MARKER_PATH="$TEMP_ROOT/marker/rollback-marker.md"
-MEILI_PORT="$(select_port)"
-API_PORT="$(select_port)"
-while [[ "$API_PORT" == "$MEILI_PORT" ]]; do API_PORT="$(select_port)"; done
 MEILI_HOST="http://127.0.0.1:$MEILI_PORT"
 API_URL="http://127.0.0.1:$API_PORT"
 MEILI_PID=""

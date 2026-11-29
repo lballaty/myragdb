@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.5
+
+- **Harness port and browser isolation:** ensure each disposable service uses a distinct unassigned port from the declared pool, validate the pool before starting services, and load the browser page through the intercepted UI origin so no request reaches the production API.
+
 ## 2026.11.29.4
 
 - **Native hybrid rehearsal harness:** add a disposable Meilisearch/Chroma/API lifecycle with live-store path guards, registry-unassigned port selection, API relevance scoring, dual-written rollback marker measurement, and headless desktop/mobile Web UI verification.
