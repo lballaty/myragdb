@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.21
+
+- **Browser route execution:** use Playwright's async browser and route APIs so routed browser requests reach the temporary staging API without synchronous callback timeouts.
+
 ## 2026.11.29.20
 
 - **Browser smoke diagnostics:** include page-visible results and bounded network/route errors when the staged marker does not render, so a failed browser check reports its cause instead of timing out without useful context.

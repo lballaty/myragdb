@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 import time
@@ -189,99 +190,102 @@ def create_marker(path: Path, marker: str) -> None:
 def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[str, Any]:
     """Exercise the actual Web UI at desktop and mobile widths against the staging API."""
     try:
-        from playwright.sync_api import sync_playwright
+        from playwright.async_api import async_playwright
     except ImportError as exc:
         raise RuntimeError("System Python Playwright is required for the device-browser verification") from exc
 
-    results: list[dict[str, Any]] = []
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
-        for label, viewport in (("desktop", {"width": 1440, "height": 900}), ("mobile", {"width": 390, "height": 844})):
-            context = browser.new_context(viewport=viewport)
-            page = context.new_page()
-            console_errors: list[str] = []
-            failed_requests: list[str] = []
-            bad_responses: list[str] = []
-            external_requests: list[str] = []
-            route_errors: list[str] = []
-            page.on("console", lambda message: console_errors.append(message.text) if message.type == "error" else None)
-            page.on("pageerror", lambda error: console_errors.append(str(error)))
-            page.on("requestfailed", lambda request: failed_requests.append(request.url))
-            page.on("response", lambda response: bad_responses.append(f"{response.status} {response.url}") if response.status >= 400 else None)
+    async def run() -> dict[str, Any]:
+        results: list[dict[str, Any]] = []
+        async with async_playwright() as playwright:
+            browser = await playwright.chromium.launch(headless=True)
+            for label, viewport in (("desktop", {"width": 1440, "height": 900}), ("mobile", {"width": 390, "height": 844})):
+                context = await browser.new_context(viewport=viewport)
+                page = await context.new_page()
+                console_errors: list[str] = []
+                failed_requests: list[str] = []
+                bad_responses: list[str] = []
+                external_requests: list[str] = []
+                route_errors: list[str] = []
+                page.on("console", lambda message: console_errors.append(message.text) if message.type == "error" else None)
+                page.on("pageerror", lambda error: console_errors.append(str(error)))
+                page.on("requestfailed", lambda request: failed_requests.append(request.url))
+                page.on("response", lambda response: bad_responses.append(f"{response.status} {response.url}") if response.status >= 400 else None)
 
-            def route_request(route):
-                source = "http://localhost:3003"
-                target = api_url.rstrip("/")
-                url = route.request.url
-                try:
-                    if url.startswith(source):
-                        if url.split("?", 1)[0].endswith("/stats"):
-                            route.fulfill(
-                                status=200,
-                                content_type="application/json",
-                                body=json.dumps({
-                                    "keyword_documents": 23863,
-                                    "vector_chunks": 0,
-                                    "is_indexing": False,
-                                    "last_index_time": None,
-                                    "current_repository": None,
-                                    "repositories_total": 0,
-                                    "repositories_completed": 0,
-                                    "index_types": [],
-                                    "current_phase": None,
-                                    "files_processed": 0,
-                                    "files_total": 0,
-                                    "mode": None,
-                                }),
-                            )
-                        else:
-                            fetched = route.fetch(url=url.replace(source, target, 1), timeout=30000)
-                            route.fulfill(response=fetched)
-                    elif url.startswith(target + "/") or url == target:
-                        route.continue_()
-                    else:
-                        external_requests.append(url)
-                        route.abort()
-                except Exception as exc:
-                    request_path = url.split("?", 1)[0]
-                    route_errors.append(f"{route.request.method} {request_path}: {type(exc).__name__}: {str(exc)[:300]}")
+                async def route_request(route):
+                    source = "http://localhost:3003"
+                    target = api_url.rstrip("/")
+                    url = route.request.url
                     try:
-                        route.abort()
-                    except Exception as abort_exc:
-                        route_errors.append(f"route abort failed: {type(abort_exc).__name__}")
+                        if url.startswith(source):
+                            if url.split("?", 1)[0].endswith("/stats"):
+                                await route.fulfill(
+                                    status=200,
+                                    content_type="application/json",
+                                    body=json.dumps({
+                                        "keyword_documents": 23863,
+                                        "vector_chunks": 0,
+                                        "is_indexing": False,
+                                        "last_index_time": None,
+                                        "current_repository": None,
+                                        "repositories_total": 0,
+                                        "repositories_completed": 0,
+                                        "index_types": [],
+                                        "current_phase": None,
+                                        "files_processed": 0,
+                                        "files_total": 0,
+                                        "mode": None,
+                                    }),
+                                )
+                            else:
+                                fetched = await route.fetch(url=url.replace(source, target, 1), timeout=30000)
+                                await route.fulfill(response=fetched)
+                        elif url.startswith(target + "/") or url == target:
+                            await route.continue_()
+                        else:
+                            external_requests.append(url)
+                            await route.abort()
+                    except Exception as exc:
+                        request_path = url.split("?", 1)[0]
+                        route_errors.append(f"{route.request.method} {request_path}: {type(exc).__name__}: {str(exc)[:300]}")
+                        try:
+                            await route.abort()
+                        except Exception as abort_exc:
+                            route_errors.append(f"route abort failed: {type(abort_exc).__name__}")
 
-            page.route("**/*", route_request)
-            # Keep the page origin at the UI's configured host; routing prevents any request from reaching 3003.
-            page.goto("http://localhost:3003/", wait_until="domcontentloaded", timeout=30000)
-            page.locator("#search-input").fill(marker_query)
-            page.locator("#search-button").click()
-            try:
-                page.locator("#search-results").get_by_text(Path(expected_path).name, exact=False).wait_for(timeout=30000)
-            except Exception as exc:
+                await page.route("**/*", route_request)
+                # Keep the page origin at the UI's configured host; routing prevents any request from reaching 3003.
+                await page.goto("http://localhost:3003/", wait_until="domcontentloaded", timeout=30000)
+                await page.locator("#search-input").fill(marker_query)
+                await page.locator("#search-button").click()
                 try:
-                    results_text = page.locator("#search-results").inner_text(timeout=2000)
-                except Exception as read_exc:
-                    results_text = f"<could not read results: {type(read_exc).__name__}>"
-                raise AssertionError(
-                    f"{label} browser did not render marker {Path(expected_path).name}: "
-                    f"{type(exc).__name__}; results={results_text[:1000]!r}; "
-                    f"failed_requests={failed_requests[:10]!r}; bad_responses={bad_responses[:10]!r}; "
-                    f"route_errors={route_errors[:10]!r}; console_errors={console_errors[:10]!r}"
-                ) from None
-            page.wait_for_timeout(300)
-            body = page.locator("#search-results").inner_text()
-            if Path(expected_path).name not in body:
-                raise AssertionError(f"{label} browser search did not show marker file {Path(expected_path).name}")
-            if console_errors or failed_requests or bad_responses or external_requests or route_errors:
-                raise AssertionError(
-                    f"{label} browser had console/network errors: console={console_errors}, "
-                    f"failed_requests={failed_requests}, bad_responses={bad_responses}, "
-                    f"external_requests={external_requests}, route_errors={route_errors}"
-                )
-            results.append({"viewport": label, "passed": True, "marker_visible": True, "console_errors": 0, "failed_requests": 0, "bad_responses": 0, "stats_polling_fixture": True})
-            context.close()
-        browser.close()
-    return {"passed": True, "runs": results}
+                    await page.locator("#search-results").get_by_text(Path(expected_path).name, exact=False).wait_for(timeout=30000)
+                except Exception as exc:
+                    try:
+                        results_text = await page.locator("#search-results").inner_text(timeout=2000)
+                    except Exception as read_exc:
+                        results_text = f"<could not read results: {type(read_exc).__name__}>"
+                    raise AssertionError(
+                        f"{label} browser did not render marker {Path(expected_path).name}: "
+                        f"{type(exc).__name__}; results={results_text[:1000]!r}; "
+                        f"failed_requests={failed_requests[:10]!r}; bad_responses={bad_responses[:10]!r}; "
+                        f"route_errors={route_errors[:10]!r}; console_errors={console_errors[:10]!r}"
+                    ) from None
+                await page.wait_for_timeout(300)
+                body = await page.locator("#search-results").inner_text()
+                if Path(expected_path).name not in body:
+                    raise AssertionError(f"{label} browser search did not show marker file {Path(expected_path).name}")
+                if console_errors or failed_requests or bad_responses or external_requests or route_errors:
+                    raise AssertionError(
+                        f"{label} browser had console/network errors: console={console_errors}, "
+                        f"failed_requests={failed_requests}, bad_responses={bad_responses}, "
+                        f"external_requests={external_requests}, route_errors={route_errors}"
+                    )
+                results.append({"viewport": label, "passed": True, "marker_visible": True, "console_errors": 0, "failed_requests": 0, "bad_responses": 0, "stats_polling_fixture": True})
+                await context.close()
+            await browser.close()
+        return {"passed": True, "runs": results}
+
+    return asyncio.run(run())
 
 
 def self_test() -> None:
