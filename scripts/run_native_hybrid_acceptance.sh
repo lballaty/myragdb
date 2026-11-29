@@ -157,7 +157,7 @@ curl --silent --fail --max-time 2 "$MEILI_HOST/health" >/dev/null || { echo "Tem
 start_api() {
     local backend="$1"
     verify_port_ready "$API_PORT"
-    (cd "$TEMP_ROOT" && MYRAGDB_HOST=127.0.0.1 MYRAGDB_PORT="$API_PORT" MYRAGDB_WORKERS=1 MYRAGDB_SEARCH_BACKEND="$backend" MYRAGDB_DATA_DIR="$TEMP_ROOT/api-data" MYRAGDB_INDEX_DIR="$TEMP_ROOT/api-indexes" MYRAGDB_METADATA_DB="$TEMP_ROOT/api-data/metadata.sqlite" MYRAGDB_API_TOKEN=temporary-rehearsal-token MEILISEARCH_INDEX=files MEILISEARCH_HOST="$MEILI_HOST" MEILISEARCH_MASTER_KEY="$MASTER_KEY" "$PYTHON" -m myragdb.api.server >"$TEMP_ROOT/api-$backend.log" 2>&1) &
+    (cd "$TEMP_ROOT" && exec env MYRAGDB_HOST=127.0.0.1 MYRAGDB_PORT="$API_PORT" MYRAGDB_WORKERS=1 MYRAGDB_SEARCH_BACKEND="$backend" MYRAGDB_DATA_DIR="$TEMP_ROOT/api-data" MYRAGDB_INDEX_DIR="$TEMP_ROOT/api-indexes" MYRAGDB_METADATA_DB="$TEMP_ROOT/api-data/metadata.sqlite" MYRAGDB_API_TOKEN=temporary-rehearsal-token MEILISEARCH_INDEX=files MEILISEARCH_HOST="$MEILI_HOST" MEILISEARCH_MASTER_KEY="$MASTER_KEY" "$PYTHON" -m myragdb.api.server >"$TEMP_ROOT/api-$backend.log" 2>&1) &
     API_PID=$!
 }
 stop_api() {
