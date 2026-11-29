@@ -1,6 +1,6 @@
 plan_file: plans/plan-2026-11-29-myragdb-native-hybrid-integration.yaml
 started_at: 2026-11-29 08:39:12+00:00
-last_updated: '2026-11-29T13:15:50Z'
+last_updated: '2026-11-29T13:30:09Z'
 steps:
 - id: reserve-native-hybrid-files
   status: succeeded
@@ -47,19 +47,23 @@ steps:
     passed. Commits 509dc0c, 07f3a17, f421866 add the harness, measurement helper
     and port/browser hardening.
 - id: run-gate-and-measure-correct-search-downtime
-  status: running
-  started_at: '2026-11-29T13:15:50Z'
-  finished_at: null
+  status: succeeded
+  started_at: '2026-11-29T13:16:21Z'
+  finished_at: '2026-11-29T13:29:59Z'
   troubleshoot_invocations: 15
   tracker_reference: null
-  notes: 'Rerun report /tmp/myragdb-native-hybrid-rehearsal-20261129-1302.json passed
-    fresh corpus (23,897; overlap 0.960; MRR 1.000), pre-cutover Meilisearch (23,863;
-    overlap 0.9333; MRR 0.9667), and staging API (23,863; 15 queries; overlap 0.9333;
-    MRR 0.9667; no missing results). Browser marker displayed, but final check caught
-    a fixture order bug: generic /health matched /llm/health and omitted the authenticated
-    providers array. Fixed ordering; actual web UI and static assets now pass desktop and
-    mobile mock smoke with zero browser errors. Version 2026.11.29.23; 8 rehearsal tests
-    and harness self-test pass. Full step rerunning.'
+  notes: 'Complete report: /tmp/myragdb-native-hybrid-rehearsal-20261129-1317.json.
+    Fresh corpus 23,897; overlap 0.9600; MRR 1.0000; passed. Pre-cutover Meilisearch
+    gate 23,863; overlap 0.9333; MRR 0.9667; passed. Staging API gate 23,863; 15
+    queries; overlap 0.9333; MRR 0.9667; no missing results; passed. Native switch
+    to first correct result 5.598 seconds; rollback to first correct result 6.154
+    seconds; marker searchable after rollback. Browser native and rollback checks
+    passed at desktop and mobile widths with zero console errors, failed requests, or
+    bad responses. Browser uses the verified staging search response and fixtures for
+    stats and unrelated startup endpoints. Pre/post metadata and SHA-256 manifests for
+    data/meilisearch and data/indexes/vectors matched exactly. Temporary listeners were
+    cleaned up; production PID 91281 remains on port 7700. No production cutover or
+    store deletion. Version 2026.11.29.23.'
 - id: prepare-versioned-release
   status: pending
   started_at: null
