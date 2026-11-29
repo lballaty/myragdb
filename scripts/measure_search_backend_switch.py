@@ -140,8 +140,15 @@ def create_marker(path: Path, marker: str) -> None:
     )
     indexer = MeilisearchIndexer(index_name="files")
     indexer.index_file(scanned)
-    if not indexer.wait_for_pending_tasks(timeout=180):
-        raise TimeoutError("Meilisearch indexing tasks did not finish for the rehearsal marker")
+    if not indexer.last_write_task_uids:
+        raise RuntimeError("Dual-write indexer did not return task IDs for the rehearsal marker")
+    for task_uid in indexer.last_write_task_uids:
+        task = indexer.client.wait_for_task(task_uid, timeout_in_ms=180_000)
+        status = getattr(task, "status", None)
+        if status is None and isinstance(task, dict):
+            status = task.get("status")
+        if status != "succeeded":
+            raise RuntimeError(f"Rehearsal marker indexing task {task_uid} ended with status {status!r}")
 
 
 def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[str, Any]:

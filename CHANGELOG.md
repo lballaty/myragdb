@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.8
+
+- **Meilisearch task compatibility:** read pending tasks from the SDK's `TaskResults` object and wait for both legacy and native dual-write tasks by their returned IDs.
+
 ## 2026.11.29.7
 
 - **Harness query paths:** resolve a caller-relative benchmark file to an absolute path before entering the temporary working directory.

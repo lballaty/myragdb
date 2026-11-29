@@ -52,6 +52,7 @@ def test_single_file_write_updates_legacy_and_staging_indexes(tmp_path):
     assert native["kind"] == "file"
     assert document_id == generate_document_id(scanned.file_path)
     assert indexer.last_indexed_time[scanned.file_path] > 0
+    assert indexer.last_write_task_uids == [123, 456]
     assert legacy_task.task_uid == 123
 
 
@@ -81,6 +82,14 @@ def test_legacy_write_failure_prevents_native_write(tmp_path):
         indexer.index_file(scanned)
 
     indexer.hybrid_index.add_documents.assert_not_called()
+
+
+def test_wait_for_pending_tasks_accepts_meilisearch_task_results_objects(tmp_path):
+    indexer, _, _ = _indexer(tmp_path)
+    indexer.client = Mock()
+    indexer.client.get_tasks.return_value = SimpleNamespace(results=[])
+
+    assert indexer.wait_for_pending_tasks(timeout=1) is True
 
 
 def test_delete_resolves_candidate_id_before_removing_legacy_document(tmp_path):

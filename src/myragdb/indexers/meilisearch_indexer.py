@@ -107,6 +107,7 @@ class MeilisearchIndexer:
         # Track last indexed time for incremental updates (persistent across restarts)
         self.metadata_db = FileMetadataDatabase()
         self.last_indexed_time: Dict[str, float] = {}
+        self.last_write_task_uids: List[int] = []
 
     def _native_document(self, document: Dict[str, Any]) -> Dict[str, Any]:
         """Map a legacy document to the matching native-index shape and stable ID."""
@@ -131,15 +132,21 @@ class MeilisearchIndexer:
                 f"Legacy Meilisearch index '{self.index_name}' rejected {len(documents)} document(s)"
             ) from exc
 
+        tasks = [legacy_task]
         if self.dual_write_hybrid:
             native_documents = [self._native_document(document) for document in documents]
             try:
-                self.hybrid_index.add_documents(native_documents)
+                tasks.append(self.hybrid_index.add_documents(native_documents))
             except Exception as exc:
                 raise MeilisearchWriteError(
                     f"Legacy index '{self.index_name}' accepted {len(documents)} document(s), "
                     "but files_hybrid_v2 rejected the matching rollback update"
                 ) from exc
+        self.last_write_task_uids = [
+            int(uid)
+            for task in tasks
+            if (uid := getattr(task, "task_uid", getattr(task, "uid", None))) is not None
+        ]
         return legacy_task
 
     def _native_document_id_for_path(self, file_path: str) -> str:
@@ -683,8 +690,14 @@ class MeilisearchIndexer:
         while True:
             try:
                 tasks = self.client.get_tasks()
-                pending = [t for t in tasks.get('results', [])
-                          if t.get('status') in ['enqueued', 'processing']]
+                task_rows = getattr(tasks, "results", None)
+                if task_rows is None:
+                    task_rows = tasks.get("results", []) if isinstance(tasks, dict) else []
+                pending = [
+                    task for task in task_rows
+                    if getattr(task, "status", task.get("status") if isinstance(task, dict) else None)
+                    in {"enqueued", "processing"}
+                ]
 
                 if not pending:
                     print(f"[Meilisearch] All tasks completed")
