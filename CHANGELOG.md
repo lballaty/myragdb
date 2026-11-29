@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.17
+
+- **Browser request routing:** rewrite the UI origin directly to the temporary API with the browser route continuation, avoiding a second Playwright `Route.fetch` connection for polling requests.
+
 ## 2026.11.29.16
 
 - **Browser smoke diagnostics:** capture temporary route-handler exceptions in the smoke result and abort failed requests cleanly instead of emitting repeated unhandled Playwright listener traces.

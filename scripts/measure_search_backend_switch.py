@@ -215,8 +215,7 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
                 url = route.request.url
                 try:
                     if url.startswith(source):
-                        fetched = route.fetch(url=url.replace(source, target, 1), timeout=30000)
-                        route.fulfill(response=fetched)
+                        route.continue_(url=url.replace(source, target, 1))
                     elif url.startswith(target + "/") or url == target:
                         route.continue_()
                     else:
