@@ -1,0 +1,61 @@
+plan_file: plans/plan-2026-11-29-myragdb-native-hybrid-integration.yaml
+started_at: 2026-11-29T08:39:12Z
+last_updated: 2026-11-29T09:59:57Z
+steps:
+  - id: reserve-native-hybrid-files
+    status: succeeded
+    started_at: 2026-11-29T08:39:12Z
+    finished_at: 2026-11-29T08:39:12Z
+    troubleshoot_invocations: 0
+    tracker_reference: null
+    notes: "Queue reservation verified."
+  - id: implement-switch-and-create-search-tests
+    status: succeeded
+    started_at: 2026-11-29T08:39:30Z
+    finished_at: 2026-11-29T08:44:09Z
+    troubleshoot_invocations: 1
+    tracker_reference: null
+    commit: bef3cc7
+    notes: "Six focused tests passed. One API test initially encountered a stale machine repository path; scoped its fixture request to MyRepo."
+  - id: implement-filters-writes-and-create-tests
+    status: succeeded
+    started_at: 2026-11-29T08:44:30Z
+    finished_at: 2026-11-29T08:54:40Z
+    troubleshoot_invocations: 1
+    tracker_reference: null
+    commit: 6dceeb5
+    notes: "44 targeted tests passed. Added native filter metadata and dual writes; resolved test failure caused by a real localhost health probe and made that test hermetic."
+  - id: run-hermetic-regression-suite
+    status: succeeded
+    started_at: 2026-11-29T08:57:45Z
+    finished_at: 2026-11-29T09:03:30Z
+    troubleshoot_invocations: 0
+    tracker_reference: null
+    notes: "18 passed. SHA-256 manifests for all 20 store files and path/mtime/size records matched before and after the hermetic suite across 13 GB Meilisearch and 42 GB vectors."
+  - id: build-single-lifecycle-acceptance-harness
+    status: succeeded
+    started_at: 2026-11-29T09:03:40Z
+    finished_at: 2026-11-29T09:10:50Z
+    troubleshoot_invocations: 2
+    tracker_reference: null
+    commit: f421866
+    notes: "Harness self-test passed; helper py_compile passed; five rehearsal tests passed. Commits 509dc0c, 07f3a17, f421866 add the harness, measurement helper and port/browser hardening."
+  - id: run-gate-and-measure-correct-search-downtime
+    status: failed
+    started_at: 2026-11-29T09:11:00Z
+    finished_at: 2026-11-29T09:59:57Z
+    troubleshoot_invocations: 2
+    tracker_reference: null
+    notes: "Handoff checkpoint: the third harness invocation's unified exec session disappeared before its result could be collected (session ID 80679 is unknown); no /tmp/myragdb-native-hybrid-rehearsal.json exists and no temporary rehearsal process remains. The run's final API, rollback timing, browser, and cleanup gates are therefore unverified; do not infer step success. Previous partial direct comparisons remain observed: fresh corpus 23,874 docs, overlap 0.960, MRR 1.000; retained pre-cutover baseline 23,863 docs, overlap 0.920, MRR 0.967. Resume by rerunning step 6 from the beginning and capture its complete exit status/report. Production Meilisearch PID 91281 on 7700 remains running; no production switch or vector-store change."
+  - id: prepare-versioned-release
+    status: pending
+    started_at: null
+    finished_at: null
+    troubleshoot_invocations: 0
+    tracker_reference: null
+  - id: report-results-and-stop-before-production
+    status: pending
+    started_at: null
+    finished_at: null
+    troubleshoot_invocations: 0
+    tracker_reference: null
