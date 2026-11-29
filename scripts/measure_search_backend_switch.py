@@ -255,7 +255,19 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
             page.goto("http://localhost:3003/", wait_until="domcontentloaded", timeout=30000)
             page.locator("#search-input").fill(marker_query)
             page.locator("#search-button").click()
-            page.locator("#search-results").get_by_text(Path(expected_path).name, exact=False).wait_for(timeout=30000)
+            try:
+                page.locator("#search-results").get_by_text(Path(expected_path).name, exact=False).wait_for(timeout=30000)
+            except Exception as exc:
+                try:
+                    results_text = page.locator("#search-results").inner_text(timeout=2000)
+                except Exception as read_exc:
+                    results_text = f"<could not read results: {type(read_exc).__name__}>"
+                raise AssertionError(
+                    f"{label} browser did not render marker {Path(expected_path).name}: "
+                    f"{type(exc).__name__}; results={results_text[:1000]!r}; "
+                    f"failed_requests={failed_requests[:10]!r}; bad_responses={bad_responses[:10]!r}; "
+                    f"route_errors={route_errors[:10]!r}; console_errors={console_errors[:10]!r}"
+                ) from None
             page.wait_for_timeout(300)
             body = page.locator("#search-results").inner_text()
             if Path(expected_path).name not in body:

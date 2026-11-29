@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.20
+
+- **Browser smoke diagnostics:** include page-visible results and bounded network/route errors when the staged marker does not render, so a failed browser check reports its cause instead of timing out without useful context.
+
 ## 2026.11.29.19
 
 - **Meilisearch process ownership:** use `exec` for the temporary Meilisearch command so harness cleanup terminates the actual server process and cannot leave an orphan on its allocated port.
