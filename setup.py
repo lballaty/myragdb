@@ -10,7 +10,7 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 setup(
     name="myragdb",
-    version="2026.11.29.1",
+    version="2026.11.29.2",
     author="Libor Ballaty",
     author_email="libor@arionetworks.com",
     description="Hybrid search system combining Keyword (Meilisearch) and vector embeddings for code/documentation discovery",

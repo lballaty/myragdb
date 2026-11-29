@@ -4,13 +4,20 @@
 # Created: 2026-01-04
 
 import asyncio
+import datetime
+import re
 from typing import List, Dict, Any, Optional
 from dataclasses import dataclass
+from pathlib import Path
 
 from myragdb.indexers.meilisearch_indexer import MeilisearchIndexer, MeilisearchResult
 from myragdb.indexers.vector_indexer import VectorIndexer
 from myragdb.llm.query_rewriter import QueryRewriter, RewrittenQuery
 from myragdb.config import load_repositories_config
+from myragdb.config import settings
+
+
+_IDENTIFIER_RE = re.compile(r"([A-Z][a-z]+[A-Z]|[a-z]+_[a-z]+|[A-Z0-9_]{4,}|::|/)")
 
 
 @dataclass
@@ -40,8 +47,8 @@ class HybridSearchResult:
     rrf_score: float            # Reciprocal Rank Fusion score (higher = better)
     keyword_rank: Optional[int] # Rank in Meilisearch results (None if not in top-N)
     semantic_rank: Optional[int] # Rank in ChromaDB results (None if not in top-N)
-    keyword_score: float        # Meilisearch relevance score (0.0-1.0)
-    semantic_distance: float    # ChromaDB distance (lower = better)
+    keyword_score: Optional[float]  # None when the backend does not expose component scores
+    semantic_distance: Optional[float]  # None when the backend does not expose component scores
     snippet: str                # Content preview
     repository: str             # Repository name
     file_name: str              # File name only
@@ -105,6 +112,8 @@ class HybridSearchEngine:
         self.vector = vector_indexer
         self.query_rewriter = query_rewriter or QueryRewriter()
         self.rrf_k = rrf_k
+        self.search_backend = settings.search_backend
+        self.native_meilisearch = self.meilisearch.client.index("files_hybrid_v2")
 
         # Load repository priorities for score weighting
         self.repo_priorities = self._load_repository_priorities()
@@ -238,6 +247,18 @@ class HybridSearchEngine:
         else:
             keywords = query
             semantic_intent = query
+
+        if self.search_backend == "meilisearch_native":
+            return self._native_hybrid_search(
+                query=query,
+                limit=limit,
+                repository_filter=repository_filter,
+                folder_filter=folder_filter,
+                extension_filter=extension_filter,
+                directories=directories,
+                date_from=date_from,
+                date_to=date_to,
+            )
 
         # Step 2: Parallel execution
         fetch_limit = limit * 3
@@ -391,6 +412,109 @@ class HybridSearchEngine:
 
         print(f"[HybridSearch] Returning top {len(final_results)} results (RRF fusion)")
         return final_results
+
+    @staticmethod
+    def _escape_filter_value(value: str) -> str:
+        return value.replace("\\", "\\\\").replace('"', '\\"')
+
+    @classmethod
+    def _native_filter(
+        cls,
+        repository_filter: Optional[str],
+        folder_filter: Optional[str],
+        extension_filter: Optional[str],
+        directories: Optional[List[int]],
+        date_from: Optional[str],
+        date_to: Optional[str],
+    ) -> Optional[str]:
+        """Build the same filter scope used by the legacy search backends."""
+        filters: List[str] = []
+        for field, value in (
+            ("repository", repository_filter),
+            ("folder_name", folder_filter),
+            ("extension", extension_filter),
+        ):
+            if value:
+                filters.append(f'{field} = "{cls._escape_filter_value(value)}"')
+
+        if directories:
+            dir_conditions = [f'source_id = "{int(directory_id)}"' for directory_id in directories]
+            joined = " OR ".join(dir_conditions)
+            filters.append(f'(source_type = "directory" AND ({joined}))')
+
+        date_conditions = []
+        if date_from:
+            timestamp_from = int(datetime.datetime.strptime(date_from, "%Y-%m-%d").timestamp())
+            date_conditions.append(f"last_modified >= {timestamp_from}")
+        if date_to:
+            date_obj = datetime.datetime.strptime(date_to, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
+            timestamp_to = int(date_obj.timestamp())
+            date_conditions.append(f"last_modified <= {timestamp_to}")
+        if date_conditions:
+            filters.append("(" + " AND ".join(date_conditions) + ")")
+
+        return " AND ".join(filters) if filters else None
+
+    def _native_hybrid_search(
+        self,
+        query: str,
+        limit: int,
+        repository_filter: Optional[str],
+        folder_filter: Optional[str],
+        extension_filter: Optional[str],
+        directories: Optional[List[int]],
+        date_from: Optional[str],
+        date_to: Optional[str],
+    ) -> List[HybridSearchResult]:
+        """Search the native hybrid index and preserve the public result shape."""
+        semantic_ratio = 0.15 if _IDENTIFIER_RE.search(query) else 0.50
+        params: Dict[str, Any] = {
+            "limit": limit,
+            "hybrid": {"embedder": "local-minilm", "semanticRatio": semantic_ratio},
+            "attributesToHighlight": ["content"],
+            "attributesToCrop": ["content"],
+            "cropLength": 600,
+            "showRankingScore": True,
+        }
+        filter_string = self._native_filter(
+            repository_filter,
+            folder_filter,
+            extension_filter,
+            directories,
+            date_from,
+            date_to,
+        )
+        if filter_string:
+            params["filter"] = filter_string
+
+        response = self.native_meilisearch.search(query, params)
+        hits = response.get("hits", [])
+        results: List[HybridSearchResult] = []
+        for rank, hit in enumerate(hits, start=1):
+            file_path = str(hit.get("file_path") or "")
+            if not file_path:
+                raise ValueError("Native hybrid search hit is missing file_path")
+            file_name = str(hit.get("file_name") or Path(file_path).name)
+            relative_path = str(hit.get("relative_path") or file_name)
+            formatted = hit.get("_formatted") or {}
+            snippet = str(formatted.get("content") or hit.get("content") or "")[:600]
+            score = hit.get("_rankingScore")
+            if score is None:
+                score = 1.0 / (self.rrf_k + rank)
+            results.append(HybridSearchResult(
+                document_id=str(hit.get("id") or file_path),
+                file_path=file_path,
+                rrf_score=float(score),
+                keyword_rank=None,
+                semantic_rank=None,
+                keyword_score=None,
+                semantic_distance=None,
+                snippet=snippet,
+                repository=str(hit.get("repository") or ""),
+                file_name=file_name,
+                relative_path=relative_path,
+            ))
+        return results
 
     def get_stats(self) -> Dict[str, Any]:
         """

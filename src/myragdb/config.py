@@ -119,6 +119,14 @@ class Settings(BaseSettings):
     meilisearch_host: str = Field(default="http://localhost:7700", alias="MEILISEARCH_HOST")
     meilisearch_api_key: Optional[str] = Field(default=None, alias="MEILISEARCH_MASTER_KEY")
     meilisearch_index: str = Field(default="files", alias="MEILISEARCH_INDEX")
+    search_backend: str = Field(default="legacy", alias="MYRAGDB_SEARCH_BACKEND")
+
+    @validator("search_backend")
+    def validate_search_backend(cls, value: str) -> str:
+        """Fail closed when a search backend switch value is misspelled."""
+        if value not in {"legacy", "meilisearch_native"}:
+            raise ValueError("MYRAGDB_SEARCH_BACKEND must be 'legacy' or 'meilisearch_native'")
+        return value
 
     def require_meilisearch_master_key(self) -> str:
         """Return MEILISEARCH_MASTER_KEY or fail loudly if unset."""

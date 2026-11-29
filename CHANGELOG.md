@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.2
+
+- **Native hybrid search foundation:** add a legacy-default `MYRAGDB_SEARCH_BACKEND` switch and route native mode through `files_hybrid_v2` with `local-minilm`; preserve the existing result shape and report unavailable component scores as null.
+
 ## 2026.11.29.1
 
 - **Meilisearch startup secret handling:** print only that the key is configured, and add a regression test that checks the startup output contains no master key.
