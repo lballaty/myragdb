@@ -95,6 +95,7 @@ MARKER="NativeHybridRehearsal$(date +%s)"
 MARKER_PATH="$TEMP_ROOT/marker/rollback-marker.md"
 MEILI_HOST="http://127.0.0.1:$MEILI_PORT"
 API_URL="http://127.0.0.1:$API_PORT"
+PRE_CUTOVER_BASELINE="$REPO_ROOT/backups/phase-b-pre-cutover/baseline-results.json"
 MEILI_PID=""
 API_PID=""
 
@@ -143,9 +144,11 @@ done
 curl --silent --fail --max-time 2 "$MEILI_HOST/health" >/dev/null || { echo "Temporary Meilisearch did not become healthy" >&2; exit 1; }
 
 # All Meilisearch indexes and SQLite files are confined to TEMP_ROOT.
-(cd "$TEMP_ROOT" && "$PYTHON" "$SCRIPT_DIR/capture_baseline.py" --queries "$QUERIES" --output "$TEMP_ROOT/baseline.json" --index files)
+(cd "$TEMP_ROOT" && "$PYTHON" "$SCRIPT_DIR/capture_baseline.py" --queries "$QUERIES" --output "$TEMP_ROOT/baseline-current.json" --index files)
 (cd "$TEMP_ROOT" && "$PYTHON" "$SCRIPT_DIR/reindex_meilisearch_hybrid.py" --index files_hybrid_v2 --staging --repos-config "$REPO_ROOT/config/repositories.yaml")
-(cd "$TEMP_ROOT" && "$PYTHON" "$SCRIPT_DIR/compare_relevance.py" --baseline "$TEMP_ROOT/baseline.json" --candidate-index files_hybrid_v2 --code-ratio 0.15 --semantic-ratio 0.50 --min-overlap "$MIN_OVERLAP" --min-mrr "$MIN_MRR" --report "$TEMP_ROOT/meili-gate.json")
+# Keep the fresh corpus comparison and the operator's pre-cutover comparison side by side.
+(cd "$TEMP_ROOT" && "$PYTHON" "$SCRIPT_DIR/compare_relevance.py" --baseline "$TEMP_ROOT/baseline-current.json" --candidate-index files_hybrid_v2 --code-ratio 0.15 --semantic-ratio 0.50 --min-overlap "$MIN_OVERLAP" --min-mrr "$MIN_MRR" --report "$TEMP_ROOT/fresh-meili-gate.json")
+(cd "$TEMP_ROOT" && "$PYTHON" "$SCRIPT_DIR/compare_relevance.py" --baseline "$PRE_CUTOVER_BASELINE" --candidate-index files_hybrid_v2 --code-ratio 0.15 --semantic-ratio 0.50 --min-overlap "$MIN_OVERLAP" --min-mrr "$MIN_MRR" --report "$TEMP_ROOT/meili-gate.json")
 "$PYTHON" "$SCRIPT_DIR/measure_search_backend_switch.py" write-marker --path "$MARKER_PATH" --marker "$MARKER"
 
 start_api() {
@@ -179,7 +182,7 @@ start_api meilisearch_native
 wait_api meilisearch_native
 NATIVE_PROBE="$("$PYTHON" "$SCRIPT_DIR/measure_search_backend_switch.py" probe --api-url "$API_URL" --query "$MARKER" --expected-path "$MARKER_PATH" --timeout 180 --started-at "$NATIVE_T0")"
 NATIVE_SECONDS="$(printf '%s' "$NATIVE_PROBE" | jq -r '.seconds')"
-"$PYTHON" "$SCRIPT_DIR/measure_search_backend_switch.py" api-gate --api-url "$API_URL" --baseline "$TEMP_ROOT/baseline.json" --output "$TEMP_ROOT/api-gate.json" --min-overlap "$MIN_OVERLAP" --min-mrr "$MIN_MRR"
+"$PYTHON" "$SCRIPT_DIR/measure_search_backend_switch.py" api-gate --api-url "$API_URL" --baseline "$PRE_CUTOVER_BASELINE" --output "$TEMP_ROOT/api-gate.json" --min-overlap "$MIN_OVERLAP" --min-mrr "$MIN_MRR"
 python3 "$SCRIPT_DIR/measure_search_backend_switch.py" browser-smoke --api-url "$API_URL" --query "$MARKER" --expected-path "$MARKER_PATH" >"$TEMP_ROOT/browser-native.json"
 
 # Roll back by restarting only the staging API and verify the dual-written marker through the legacy path.
@@ -195,12 +198,13 @@ python3 "$SCRIPT_DIR/measure_search_backend_switch.py" browser-smoke --api-url "
 mkdir -p "$(dirname "$REPORT")"
 jq -n \
   --slurpfile meili "$TEMP_ROOT/meili-gate.json" \
+  --slurpfile fresh_meili "$TEMP_ROOT/fresh-meili-gate.json" \
   --slurpfile api "$TEMP_ROOT/api-gate.json" \
   --slurpfile browser_native "$TEMP_ROOT/browser-native.json" \
   --slurpfile browser_rollback "$TEMP_ROOT/browser-rollback.json" \
   --argjson native_switch_seconds "$NATIVE_SECONDS" \
   --argjson rollback_seconds "$ROLLBACK_SECONDS" \
   --arg marker "$MARKER" \
-  '{gate: {passed: ($meili[0].passed and $api[0].passed), corpus_size: $api[0].corpus_size, query_count: $api[0].query_count, avg_overlap: $api[0].avg_overlap, avg_mrr: $api[0].avg_mrr, missing_results: $api[0].missing_results, meilisearch_gate: $meili[0], api_queries: $api[0].queries}, native_switch_seconds: $native_switch_seconds, rollback_seconds: $rollback_seconds, native_first_correct_result: true, rollback_first_correct_result: true, rollback_marker_searchable: true, marker: $marker, browser_native: $browser_native[0], browser_rollback: $browser_rollback[0]}' \
+  '{gate: {passed: ($meili[0].passed and $fresh_meili[0].passed and $api[0].passed), corpus_size: $api[0].corpus_size, query_count: $api[0].query_count, avg_overlap: $api[0].avg_overlap, avg_mrr: $api[0].avg_mrr, missing_results: $api[0].missing_results, pre_cutover_meilisearch_gate: $meili[0], fresh_corpus_gate: $fresh_meili[0], api_queries: $api[0].queries}, native_switch_seconds: $native_switch_seconds, rollback_seconds: $rollback_seconds, native_first_correct_result: true, rollback_first_correct_result: true, rollback_marker_searchable: true, marker: $marker, browser_native: $browser_native[0], browser_rollback: $browser_rollback[0]}' \
   > "$REPORT"
 echo "Rehearsal report written: $REPORT"
