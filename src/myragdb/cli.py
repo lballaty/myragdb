@@ -131,7 +131,7 @@ def search(query: str, limit: int, repos: tuple, min_score: float, search_type: 
                         'relative_path': r.relative_path,
                         'score': r.rrf_score,
                         'keyword_score': r.keyword_score,
-                        'vector_score': 1.0 / (1.0 + r.semantic_distance) if r.semantic_distance else 0.0,
+                        'vector_score': 1.0 / (1.0 + r.semantic_distance) if r.semantic_distance is not None else None,
                         'snippet': r.snippet,
                         'file_type': r.file_name.split('.')[-1] if '.' in r.file_name else ''
                     }

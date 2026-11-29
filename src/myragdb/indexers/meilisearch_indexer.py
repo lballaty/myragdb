@@ -3,6 +3,7 @@
 # Author: Libor Ballaty <libor@arionetworks.com>
 # Created: 2026-01-04
 
+import hashlib
 import os
 import time
 from pathlib import Path
@@ -17,6 +18,10 @@ from myragdb.indexers.file_scanner import ScannedFile
 from myragdb.utils.id_generator import generate_document_id
 from myragdb.config import settings as app_settings
 from myragdb.db.file_metadata import FileMetadataDatabase
+
+
+class MeilisearchWriteError(RuntimeError):
+    """Raised when either side of the rollback-safe dual write fails."""
 
 
 @dataclass
@@ -95,10 +100,61 @@ class MeilisearchIndexer:
         self.client = meilisearch.Client(host, api_key)
         self.index_name = index_name
         self.index: Index = self.client.index(index_name)
+        self.dual_write_hybrid = index_name == "files"
+        self.hybrid_index: Index = self.client.index("files_hybrid_v2")
         self._configure_index()
 
         # Track last indexed time for incremental updates (persistent across restarts)
         self.metadata_db = FileMetadataDatabase()
+        self.last_indexed_time: Dict[str, float] = {}
+
+    def _native_document(self, document: Dict[str, Any]) -> Dict[str, Any]:
+        """Map a legacy document to the matching native-index shape and stable ID."""
+        native = dict(document)
+        source_type = native.get("source_type")
+        file_path = str(native.get("file_path") or "")
+        repository = native.get("repository")
+        if source_type == "repository" and repository:
+            native["id"] = hashlib.sha1(f"{repository}:{file_path}".encode("utf-8")).hexdigest()
+        else:
+            native["id"] = generate_document_id(file_path)
+        native["title"] = native.get("file_name") or Path(file_path).name
+        native["kind"] = native.get("kind") or "file"
+        return native
+
+    def _add_documents_to_indexes(self, documents: List[Dict[str, Any]]):
+        """Write the same mutation to the legacy and rollback indexes."""
+        try:
+            legacy_task = self.index.add_documents(documents)
+        except Exception as exc:
+            raise MeilisearchWriteError(
+                f"Legacy Meilisearch index '{self.index_name}' rejected {len(documents)} document(s)"
+            ) from exc
+
+        if self.dual_write_hybrid:
+            native_documents = [self._native_document(document) for document in documents]
+            try:
+                self.hybrid_index.add_documents(native_documents)
+            except Exception as exc:
+                raise MeilisearchWriteError(
+                    f"Legacy index '{self.index_name}' accepted {len(documents)} document(s), "
+                    "but files_hybrid_v2 rejected the matching rollback update"
+                ) from exc
+        return legacy_task
+
+    def _native_document_id_for_path(self, file_path: str) -> str:
+        """Recover the existing candidate ID; repository IDs match the staging builder."""
+        escaped_path = file_path.replace("\\", "\\\\").replace('"', '\\"')
+        response = self.index.search("", {
+            "filter": f'file_path = "{escaped_path}"',
+            "limit": 1,
+            "attributesToRetrieve": ["repository"],
+        })
+        hits = response.get("hits", [])
+        repository = hits[0].get("repository") if hits else None
+        if repository:
+            return hashlib.sha1(f"{repository}:{file_path}".encode("utf-8")).hexdigest()
+        return generate_document_id(file_path)
 
     def _configure_index(self) -> None:
         """
@@ -249,7 +305,7 @@ class MeilisearchIndexer:
             print(f"Indexed: {doc_id}")
         """
         doc = self._create_document(scanned_file)
-        self.index.add_documents([doc])
+        self._add_documents_to_indexes([doc])
         self.last_indexed_time[scanned_file.file_path] = time.time()
         return doc['id']
 
@@ -328,7 +384,7 @@ class MeilisearchIndexer:
 
                 # Send batch when full
                 if len(batch_docs) >= batch_size:
-                    task = self.index.add_documents(batch_docs)
+                    task = self._add_documents_to_indexes(batch_docs)
                     indexed += len(batch_docs)
                     print(f"[Meilisearch] Indexed batch: {indexed}/{len(files)} files (task_uid={task.task_uid})")
                     batch_docs = []
@@ -339,13 +395,15 @@ class MeilisearchIndexer:
                     rate = (i + 1) / elapsed
                     print(f"[Meilisearch] Progress: {i+1}/{len(files)} scanned ({rate:.1f} files/sec)")
 
+            except MeilisearchWriteError:
+                raise
             except Exception as e:
                 print(f"[Meilisearch] Error indexing {scanned_file.file_path}: {e}")
                 continue
 
         # Send remaining batch
         if batch_docs:
-            task = self.index.add_documents(batch_docs)
+            task = self._add_documents_to_indexes(batch_docs)
             indexed += len(batch_docs)
             print(f"[Meilisearch] Indexed final batch: {indexed} files (task_uid={task.task_uid})")
 
@@ -570,9 +628,13 @@ class MeilisearchIndexer:
         try:
             task = self.index.delete_all_documents()
             print(f"[Meilisearch] Cleared index (task_uid={task.task_uid})")
+            if self.dual_write_hybrid:
+                hybrid_task = self.hybrid_index.delete_all_documents()
+                print(f"[Meilisearch] Cleared rollback index (task_uid={hybrid_task.task_uid})")
             # Note: We don't clear metadata_db here as it persists across clears
         except Exception as e:
             print(f"[Meilisearch] Error clearing index: {e}")
+            raise MeilisearchWriteError("Failed to clear both Meilisearch search indexes") from e
 
     def delete_document(self, file_path: str) -> None:
         """
@@ -588,12 +650,16 @@ class MeilisearchIndexer:
             indexer.delete_document("/path/to/deleted/file.py")
         """
         try:
+            native_doc_id = self._native_document_id_for_path(file_path) if self.dual_write_hybrid else None
             doc_id = generate_document_id(file_path)
             task = self.index.delete_document(doc_id)
             print(f"[Meilisearch] Deleted document {doc_id} (task_uid={task.task_uid})")
+            if self.dual_write_hybrid:
+                self.hybrid_index.delete_document(native_doc_id)
             self.metadata_db.remove_file(file_path)
         except Exception as e:
             print(f"[Meilisearch] Error deleting document: {e}")
+            raise MeilisearchWriteError(f"Failed to delete indexed document for path {file_path}") from e
 
     def wait_for_pending_tasks(self, timeout: int = 300) -> bool:
         """

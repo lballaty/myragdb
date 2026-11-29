@@ -285,6 +285,12 @@ Type: {scanned_file.file_type}
                     "source_type": source_type,                  # 'repository' or 'directory'
                     "source_id": source_id,                      # repo name or directory ID
                     "file_type": scanned_file.file_type,
+                    "extension": scanned_file.file_type,
+                    "file_name": file_name,
+                    "folder_name": file_path_obj.parent.name,
+                    "directory_path": directory_path,
+                    "last_modified": int(os.path.getmtime(scanned_file.file_path)) if os.path.exists(scanned_file.file_path) else 0,
+                    "size": scanned_file.size_bytes,
                     "relative_path": scanned_file.relative_path,
                     "chunk_index": i,
                     "total_chunks": len(chunks)

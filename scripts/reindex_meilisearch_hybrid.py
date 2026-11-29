@@ -21,6 +21,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from myragdb.indexers.graphify_adapter import collect_all_enabled_repos  # noqa: E402
+from myragdb.indexers.file_scanner import DirectoryScanner  # noqa: E402
+from myragdb.db.file_metadata import FileMetadataDatabase  # noqa: E402
+from myragdb.utils.id_generator import generate_document_id  # noqa: E402
 
 EXCLUDE_DIRS = {
     ".git", "venv", ".venv", "env", "node_modules", "__pycache__", ".pytest_cache",
@@ -61,13 +64,16 @@ def configure_hybrid_index(client: httpx.Client, host: str, key: str, index: str
             wait_task(client, host, key, r.json()["taskUid"])
 
     settings_payload = {
-        "searchableAttributes": ["title", "file_path", "repository", "content"],
-        "filterableAttributes": ["repository", "kind"],
+        "searchableAttributes": ["file_name", "relative_path", "folder_name", "directory_path", "content"],
+        "filterableAttributes": [
+            "file_path", "relative_path", "directory_path", "extension", "last_modified", "size",
+            "repository", "source_type", "source_id", "folder_name", "kind",
+        ],
         "embedders": {
             embedder: {
                 "source": "huggingFace",
                 "model": model,
-                "documentTemplate": "{{doc.repository}} {{doc.title}} {{doc.file_path}}: {{doc.content|truncatewords:250}}",
+                "documentTemplate": "{{doc.repository}} {{doc.file_name}} {{doc.file_path}}: {{doc.content|truncatewords:250}}",
             }
         },
     }
@@ -82,6 +88,15 @@ def smoke_test_embedder(client: httpx.Client, host: str, key: str, index: str, e
         "repository": "myragdb",
         "file_path": "smoke_test.md",
         "title": "Smoke Test",
+        "file_name": "smoke_test.md",
+        "relative_path": "smoke_test.md",
+        "folder_name": "",
+        "directory_path": "",
+        "extension": ".md",
+        "last_modified": 0,
+        "size": 0,
+        "source_type": "repository",
+        "source_id": "myragdb",
         "kind": "smoke",
         "content": "Hybrid search smoke test verifying Meilisearch local huggingFace embedder.",
     }]
@@ -126,24 +141,87 @@ def iter_repo_documents(repositories: list[dict[str, Any]]) -> list[dict[str, An
                 if not text.strip():
                     continue
                 doc_id = hashlib.sha1(f"{name}:{p}".encode("utf-8")).hexdigest()
+                stat = p.stat()
                 docs.append({
                     "id": doc_id,
                     "repository": name,
                     "file_path": str(p),
                     "title": p.name,
+                    "file_name": p.name,
+                    "relative_path": p.relative_to(root).as_posix(),
+                    "folder_name": p.parent.name,
+                    "directory_path": str(p.parent),
+                    "extension": p.suffix.lower(),
+                    "last_modified": int(stat.st_mtime),
+                    "size": stat.st_size,
+                    "source_type": "repository",
+                    "source_id": name,
                     "kind": "file",
                     "content": text[:MAX_CONTENT_CHARS],
                 })
     for gdoc in collect_all_enabled_repos(repositories):
         doc_id = hashlib.sha1(gdoc.doc_id.encode("utf-8")).hexdigest()
+        file_path = str(gdoc.file_path)
+        file_path_obj = Path(file_path)
+        try:
+            stat = file_path_obj.stat()
+            modified = int(stat.st_mtime)
+            size = stat.st_size
+        except OSError:
+            modified = 0
+            size = len(gdoc.content.encode("utf-8"))
         docs.append({
             "id": doc_id,
             "repository": gdoc.repository,
-            "file_path": gdoc.file_path,
+            "file_path": file_path,
             "title": gdoc.title,
+            "file_name": file_path_obj.name or gdoc.title,
+            "relative_path": file_path_obj.name or gdoc.title,
+            "folder_name": file_path_obj.parent.name,
+            "directory_path": str(file_path_obj.parent),
+            "extension": file_path_obj.suffix.lower(),
+            "last_modified": modified,
+            "size": size,
+            "source_type": "repository",
+            "source_id": gdoc.repository,
             "kind": gdoc.kind,
             "content": gdoc.content[:MAX_CONTENT_CHARS],
         })
+    return docs
+
+
+def iter_directory_documents(directories: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Scan enabled managed directories into the same filterable native shape."""
+    docs: list[dict[str, Any]] = []
+    for directory in directories:
+        path = str(directory.get("path") or "")
+        directory_id = int(directory["id"])
+        if not path or not Path(path).is_dir():
+            continue
+        for scanned in DirectoryScanner(path, directory_id).scan():
+            file_path = Path(scanned.file_path)
+            try:
+                stat = file_path.stat()
+                modified, size = int(stat.st_mtime), stat.st_size
+            except OSError:
+                modified, size = 0, scanned.size_bytes
+            docs.append({
+                "id": generate_document_id(str(file_path)),
+                "repository": None,
+                "file_path": str(file_path),
+                "title": file_path.name,
+                "file_name": file_path.name,
+                "relative_path": scanned.relative_path,
+                "folder_name": file_path.parent.name,
+                "directory_path": str(file_path.parent),
+                "extension": scanned.file_type,
+                "last_modified": modified,
+                "size": size,
+                "source_type": "directory",
+                "source_id": str(directory_id),
+                "kind": "file",
+                "content": scanned.content[:MAX_CONTENT_CHARS],
+            })
     return docs
 
 
@@ -174,6 +252,7 @@ def main() -> int:
         cfg = yaml.safe_load(Path(args.repos_config).read_text(encoding="utf-8"))
         repos = cfg.get("repositories", [])
         docs = iter_repo_documents(repos)
+        docs.extend(iter_directory_documents(FileMetadataDatabase().list_directories(enabled_only=True)))
         print(f"Indexing {len(docs)} documents (including Graphify summaries) into {args.index}...")
         for i in range(0, len(docs), args.batch_size):
             batch = docs[i : i + args.batch_size]

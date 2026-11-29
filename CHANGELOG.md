@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.3
+
+- **Native hybrid filter and rollback parity:** populate filterable metadata for repository and managed-directory documents, dual-write the existing Meilisearch indexer into `files_hybrid_v2`, and keep candidate deletion IDs aligned with the staged corpus. Isolate the dependency health probe in the existing failure test.
+
 ## 2026.11.29.2
 
 - **Native hybrid search foundation:** add a legacy-default `MYRAGDB_SEARCH_BACKEND` switch and route native mode through `files_hybrid_v2` with `local-minilm`; preserve the existing result shape and report unavailable component scores as null.

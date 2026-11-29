@@ -5,6 +5,7 @@
 
 import pytest
 import tempfile
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi.testclient import TestClient
@@ -525,8 +526,16 @@ class TestHealthEndpointEnhancement:
 
     @patch('myragdb.api.server.get_search_engines')
     @patch('myragdb.api.server.get_llm_services')
-    def test_health_meilisearch_down(self, mock_llm_services, mock_search_services, client):
+    def test_health_meilisearch_down(self, mock_llm_services, mock_search_services, client, monkeypatch):
         """Test health check when Meilisearch is down."""
+        def unavailable_dependency(request, *args, **kwargs):
+            url = request.full_url if hasattr(request, "full_url") else str(request)
+            if url.startswith(("http://localhost:7700/", "http://localhost:8104")):
+                raise urllib.error.URLError("dependency unavailable in test")
+            raise AssertionError(f"Unexpected health probe: {url}")
+
+        monkeypatch.setattr("urllib.request.urlopen", unavailable_dependency)
+
         # Mock search engines with Meilisearch down
         mock_keyword_indexer = MagicMock()
         mock_vector_indexer = MagicMock()
