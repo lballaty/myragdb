@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.18
+
+- **Browser stats polling:** verify `/stats` directly against the staging API, then fulfill the UI's two-second stats poll from a fixture during browser smoke to prevent overlapping browser route fetches from resetting the connection. Search requests still reach the staging API.
+
 ## 2026.11.29.17
 
 - **Browser request routing:** rewrite the UI origin directly to the temporary API with the browser route continuation, avoiding a second Playwright `Route.fetch` connection for polling requests.

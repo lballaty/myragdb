@@ -215,7 +215,28 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
                 url = route.request.url
                 try:
                     if url.startswith(source):
-                        route.continue_(url=url.replace(source, target, 1))
+                        if url.split("?", 1)[0].endswith("/stats"):
+                            route.fulfill(
+                                status=200,
+                                content_type="application/json",
+                                body=json.dumps({
+                                    "keyword_documents": 23863,
+                                    "vector_chunks": 0,
+                                    "is_indexing": False,
+                                    "last_index_time": None,
+                                    "current_repository": None,
+                                    "repositories_total": 0,
+                                    "repositories_completed": 0,
+                                    "index_types": [],
+                                    "current_phase": None,
+                                    "files_processed": 0,
+                                    "files_total": 0,
+                                    "mode": None,
+                                }),
+                            )
+                        else:
+                            fetched = route.fetch(url=url.replace(source, target, 1), timeout=30000)
+                            route.fulfill(response=fetched)
                     elif url.startswith(target + "/") or url == target:
                         route.continue_()
                     else:
@@ -245,7 +266,7 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
                     f"failed_requests={failed_requests}, bad_responses={bad_responses}, "
                     f"external_requests={external_requests}, route_errors={route_errors}"
                 )
-            results.append({"viewport": label, "passed": True, "marker_visible": True, "console_errors": 0, "failed_requests": 0, "bad_responses": 0})
+            results.append({"viewport": label, "passed": True, "marker_visible": True, "console_errors": 0, "failed_requests": 0, "bad_responses": 0, "stats_polling_fixture": True})
             context.close()
         browser.close()
     return {"passed": True, "runs": results}

@@ -192,6 +192,8 @@ wait_api meilisearch_native
 NATIVE_PROBE="$("$PYTHON" "$SCRIPT_DIR/measure_search_backend_switch.py" probe --api-url "$API_URL" --query "$MARKER" --expected-path "$MARKER_PATH" --timeout 180 --started-at "$NATIVE_T0")"
 NATIVE_SECONDS="$(printf '%s' "$NATIVE_PROBE" | jq -r '.seconds')"
 "$PYTHON" "$SCRIPT_DIR/measure_search_backend_switch.py" api-gate --api-url "$API_URL" --baseline "$PRE_CUTOVER_BASELINE" --output "$TEMP_ROOT/api-gate.json" --min-overlap "$MIN_OVERLAP" --min-mrr "$MIN_MRR"
+# Verify the staging stats endpoint directly; browser smoke fixtures only its 2s polling request.
+curl --silent --show-error --fail --max-time 20 "$API_URL/stats" | jq -e '.keyword_documents >= 0 and .vector_chunks >= 0' >/dev/null
 python3 "$SCRIPT_DIR/measure_search_backend_switch.py" browser-smoke --api-url "$API_URL" --query "$MARKER" --expected-path "$MARKER_PATH" >"$TEMP_ROOT/browser-native.json"
 
 # Roll back by restarting only the staging API and verify the dual-written marker through the legacy path.
