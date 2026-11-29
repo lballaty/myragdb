@@ -145,7 +145,11 @@ def wait_for_correct_result(api_url: str, query: str, expected_path: str, timeou
             results = _search(api_url, query, limit=5)
             if any(str(hit.get("file_path")) == expected_path for hit in results):
                 return time.monotonic() - started
-            last_error = f"expected marker path missing from {len(results)} result(s)"
+            returned_paths = [str(hit.get("file_path", "")) for hit in results]
+            last_error = (
+                f"expected marker path {expected_path!r} missing from {len(results)} result(s); "
+                f"returned paths={returned_paths!r}"
+            )
         except (httpx.HTTPError, RuntimeError, ValueError) as exc:
             last_error = str(exc)
         time.sleep(0.25)

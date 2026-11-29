@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.12
+
+- **Rollback marker probe:** include a unique, hyphenated marker in the temporary file name so legacy search can match it as a high-priority filename term; report returned paths when a marker probe times out.
+
 ## 2026.11.29.11
 
 - **Isolated rehearsal config:** build a temporary API repository config that omits enabled repository paths absent on this machine, so stale local entries cannot block the staging search probes.
