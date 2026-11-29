@@ -44,6 +44,11 @@ if [[ -z "$QUERIES" || -z "$REPORT" ]]; then
     echo "--queries and --report are required" >&2
     exit 2
 fi
+if [[ ! -f "$QUERIES" ]]; then
+    echo "Queries file does not exist relative to the caller: $QUERIES" >&2
+    exit 2
+fi
+QUERIES="$(cd "$(dirname "$QUERIES")" && pwd -P)/$(basename "$QUERIES")"
 if [[ ! -x "$PYTHON" || "$(meilisearch --version)" != "meilisearch 1.31.0" ]]; then
     echo "Repository venv and Meilisearch 1.31.0 are required" >&2
     exit 2

@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.7
+
+- **Harness query paths:** resolve a caller-relative benchmark file to an absolute path before entering the temporary working directory.
+
 ## 2026.11.29.6
 
 - **Harness port revalidation:** verify both registry assignment and live listeners immediately before binding each disposable service port.
