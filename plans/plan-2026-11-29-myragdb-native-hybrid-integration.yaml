@@ -59,15 +59,15 @@ plan:
 
     - id: run-hermetic-regression-suite
       description: Run the completed mocked regression suite after all targeted test files exist and verify live-store integrity across the test run.
-      command: "Capture checksums and mtimes for data/meilisearch/ and data/indexes/vectors/; run the focused suite including tests/test_search_backend_switch.py, tests/test_native_hybrid_search.py, tests/test_hybrid_index_metadata.py, tests/test_hybrid_write_compatibility.py, tests/test_native_hybrid_rehearsal.py, and tests/test_phase_a_security.py; compare the live-store integrity records and fail if either path changed."
-      validation: "./venv/bin/pytest tests/test_search_backend_switch.py tests/test_native_hybrid_search.py tests/test_hybrid_index_metadata.py tests/test_hybrid_write_compatibility.py tests/test_native_hybrid_rehearsal.py tests/test_phase_a_security.py -q"
+      command: "Capture checksums and mtimes for data/meilisearch/ and data/indexes/vectors/; run the focused suite including tests/test_search_backend_switch.py, tests/test_native_hybrid_search.py, tests/test_hybrid_index_metadata.py, tests/test_hybrid_write_compatibility.py, and tests/test_phase_a_security.py; compare the live-store integrity records and fail if either path changed."
+      validation: "./venv/bin/pytest tests/test_search_backend_switch.py tests/test_native_hybrid_search.py tests/test_hybrid_index_metadata.py tests/test_hybrid_write_compatibility.py tests/test_phase_a_security.py -q"
       depends_on: [implement-filters-writes-and-create-tests]
       fatal_on_failure: true
 
     - id: build-single-lifecycle-acceptance-harness
       description: Build one disposable harness that owns temporary Meilisearch, Chroma, API lifetimes and runs acceptance plus both switch measurements before cleanup.
-      command: "Create scripts/run_native_hybrid_acceptance.sh with --self-test and --run-and-measure modes. In run mode, verify both ports are registry-unassigned and live-free; resolve and reject any storage path overlapping data/meilisearch/ or data/indexes/vectors/ before opening stores; start Meilisearch 1.31.0 with a temporary database and key, a temporary Chroma store, and the staging API on temporary paths/ports. Keep all services alive through the full gate and switch rehearsal, then clean up on exit."
-      validation: "./scripts/run_native_hybrid_acceptance.sh --self-test"
+      command: "Create scripts/run_native_hybrid_acceptance.sh with --self-test and --run-and-measure modes, scripts/measure_search_backend_switch.py, and tests/test_native_hybrid_rehearsal.py in this step before validating either new file. In run mode, verify both ports are registry-unassigned and live-free; resolve and reject any storage path overlapping data/meilisearch/ or data/indexes/vectors/ before opening stores; start Meilisearch 1.31.0 with a temporary database and key, a temporary Chroma store, and the staging API on temporary paths/ports. Keep all services alive through the full gate and switch rehearsal, then clean up on exit."
+      validation: "./scripts/run_native_hybrid_acceptance.sh --self-test && ./venv/bin/pytest tests/test_native_hybrid_rehearsal.py -q"
       depends_on: [run-hermetic-regression-suite]
       fatal_on_failure: true
 
