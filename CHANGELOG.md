@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.4
+
+- **Native hybrid rehearsal harness:** add a disposable Meilisearch/Chroma/API lifecycle with live-store path guards, registry-unassigned port selection, API relevance scoring, dual-written rollback marker measurement, and headless desktop/mobile Web UI verification.
+
 ## 2026.11.29.3
 
 - **Native hybrid filter and rollback parity:** populate filterable metadata for repository and managed-directory documents, dual-write the existing Meilisearch indexer into `files_hybrid_v2`, and keep candidate deletion IDs aligned with the staged corpus. Isolate the dependency health probe in the existing failure test.

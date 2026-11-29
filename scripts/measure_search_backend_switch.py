@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Measure isolated native/legacy search switches and validate API/browser results."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
+LIVE_STORES = (
+    (REPO_ROOT / "data" / "meilisearch").resolve(),
+    (REPO_ROOT / "data" / "indexes" / "vectors").resolve(),
+)
+
+
+def paths_overlap(first: str | Path, second: str | Path) -> bool:
+    """Return true when either resolved path is the same as or nested in the other."""
+    a, b = Path(first).resolve(), Path(second).resolve()
+    return a == b or a in b.parents or b in a.parents
+
+
+def validate_throwaway_paths(paths: list[str | Path]) -> None:
+    """Reject any harness storage path that overlaps a live Meilisearch or Chroma store."""
+    for path in paths:
+        resolved = Path(path).resolve()
+        for live_store in LIVE_STORES:
+            if paths_overlap(resolved, live_store):
+                raise ValueError(f"Throwaway storage path overlaps protected live store: {resolved}")
+
+
+def score_results(baseline_rows: list[dict[str, Any]], candidate_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Calculate top-five overlap and reciprocal rank of baseline top-three hits."""
+    candidates = {str(row["id"]): row for row in candidate_rows}
+    details = []
+    for baseline in baseline_rows:
+        candidate = candidates.get(str(baseline["id"]), {})
+        base_paths = [str(hit["file_path"]) for hit in baseline.get("hits", []) if hit.get("file_path")][:5]
+        candidate_paths = [str(path) for path in candidate.get("candidate_top5", [])][:5]
+        base_set = set(base_paths)
+        overlap = len(base_set & set(candidate_paths)) / len(base_set) if base_set else 1.0
+        mrr = 0.0
+        for rank, path in enumerate(candidate_paths, start=1):
+            if path in set(base_paths[:3]):
+                mrr = 1.0 / rank
+                break
+        details.append({
+            "id": baseline["id"],
+            "baseline_top5": base_paths,
+            "candidate_top5": candidate_paths,
+            "overlap": round(overlap, 4),
+            "mrr": round(mrr, 4),
+        })
+    count = len(details)
+    return {
+        "query_count": count,
+        "avg_overlap": round(sum(row["overlap"] for row in details) / max(count, 1), 4),
+        "avg_mrr": round(sum(row["mrr"] for row in details) / max(count, 1), 4),
+        "missing_results": [row["id"] for row in details if not row["candidate_top5"]],
+        "queries": details,
+    }
+
+
+def _search(api_url: str, query: str, limit: int = 5) -> list[dict[str, Any]]:
+    import httpx
+
+    response = httpx.post(
+        f"{api_url.rstrip('/')}/search/hybrid",
+        json={"query": query, "limit": limit},
+        timeout=20.0,
+    )
+    response.raise_for_status()
+    return response.json().get("results", [])
+
+
+def api_gate(api_url: str, baseline_path: Path, output_path: Path, min_overlap: float, min_mrr: float) -> dict[str, Any]:
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    candidate_rows = []
+    for row in baseline["results"]:
+        hits = _search(api_url, row["query"], limit=5)
+        candidate_rows.append({"id": row["id"], "candidate_top5": [hit["file_path"] for hit in hits if hit.get("file_path")]})
+    metrics = score_results(baseline["results"], candidate_rows)
+    report = {
+        "mode": "staging_api_hybrid",
+        "corpus_size": baseline.get("corpus_size"),
+        "min_overlap": min_overlap,
+        "min_mrr": min_mrr,
+        **metrics,
+    }
+    report["passed"] = (
+        report["query_count"] == 15
+        and report["corpus_size"] == 23863
+        and report["avg_overlap"] >= min_overlap
+        and report["avg_mrr"] >= min_mrr
+        and not report["missing_results"]
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report
+
+
+def wait_for_correct_result(api_url: str, query: str, expected_path: str, timeout: float, started_at: float | None = None) -> float:
+    import httpx
+
+    started = started_at if started_at is not None else time.monotonic()
+    deadline = started + timeout
+    last_error = "no results"
+    while time.monotonic() < deadline:
+        try:
+            results = _search(api_url, query, limit=5)
+            if any(str(hit.get("file_path")) == expected_path for hit in results):
+                return time.monotonic() - started
+            last_error = f"expected marker path missing from {len(results)} result(s)"
+        except (httpx.HTTPError, ValueError) as exc:
+            last_error = str(exc)
+        time.sleep(0.25)
+    raise TimeoutError(f"No correct search result at {api_url} within {timeout:.1f}s: {last_error}")
+
+
+def create_marker(path: Path, marker: str) -> None:
+    """Index a unique file using the production indexer's rollback-safe dual-write path."""
+    from myragdb.indexers.file_scanner import ScannedFile
+    from myragdb.indexers.meilisearch_indexer import MeilisearchIndexer
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    content = f"Native hybrid rehearsal marker {marker}. This file verifies rollback search parity.\n"
+    path.write_text(content, encoding="utf-8")
+    scanned = ScannedFile(
+        file_path=str(path),
+        content=content,
+        file_type=".md",
+        size_bytes=path.stat().st_size,
+        relative_path=path.name,
+        repository_name="MyRAGDBRehearsal",
+    )
+    indexer = MeilisearchIndexer(index_name="files")
+    indexer.index_file(scanned)
+    if not indexer.wait_for_pending_tasks(timeout=180):
+        raise TimeoutError("Meilisearch indexing tasks did not finish for the rehearsal marker")
+
+
+def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[str, Any]:
+    """Exercise the actual Web UI at desktop and mobile widths against the staging API."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError as exc:
+        raise RuntimeError("System Python Playwright is required for the device-browser verification") from exc
+
+    results: list[dict[str, Any]] = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        for label, viewport in (("desktop", {"width": 1440, "height": 900}), ("mobile", {"width": 390, "height": 844})):
+            context = browser.new_context(viewport=viewport)
+            page = context.new_page()
+            console_errors: list[str] = []
+            failed_requests: list[str] = []
+            bad_responses: list[str] = []
+            external_requests: list[str] = []
+            page.on("console", lambda message: console_errors.append(message.text) if message.type == "error" else None)
+            page.on("pageerror", lambda error: console_errors.append(str(error)))
+            page.on("requestfailed", lambda request: failed_requests.append(request.url))
+            page.on("response", lambda response: bad_responses.append(f"{response.status} {response.url}") if response.status >= 400 else None)
+
+            def route_request(route):
+                source = "http://localhost:3003"
+                target = api_url.rstrip("/")
+                url = route.request.url
+                if url.startswith(source):
+                    fetched = route.fetch(url=url.replace(source, target, 1), timeout=30000)
+                    route.fulfill(response=fetched)
+                elif url.startswith(target + "/") or url == target:
+                    route.continue_()
+                else:
+                    external_requests.append(url)
+                    route.abort()
+
+            page.route("**/*", route_request)
+            page.goto(f"{api_url.rstrip('/')}/", wait_until="domcontentloaded", timeout=30000)
+            page.locator("#search-input").fill(marker_query)
+            page.locator("#search-button").click()
+            page.locator("#search-results").get_by_text(Path(expected_path).name, exact=False).wait_for(timeout=30000)
+            page.wait_for_timeout(300)
+            body = page.locator("#search-results").inner_text()
+            if Path(expected_path).name not in body:
+                raise AssertionError(f"{label} browser search did not show marker file {Path(expected_path).name}")
+            if console_errors or failed_requests or bad_responses or external_requests:
+                raise AssertionError(
+                    f"{label} browser had console/network errors: console={console_errors}, "
+                    f"failed_requests={failed_requests}, bad_responses={bad_responses}, external_requests={external_requests}"
+                )
+            results.append({"viewport": label, "passed": True, "marker_visible": True, "console_errors": 0, "failed_requests": 0, "bad_responses": 0})
+            context.close()
+        browser.close()
+    return {"passed": True, "runs": results}
+
+
+def self_test() -> None:
+    assert paths_overlap("/tmp/store", "/tmp/store/file")
+    assert not paths_overlap("/tmp/store", "/tmp/other")
+    try:
+        validate_throwaway_paths([LIVE_STORES[0] / "subdir"])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Live store overlap was not rejected")
+    metrics = score_results(
+        [{"id": "q1", "hits": [{"file_path": "a"}, {"file_path": "b"}]}],
+        [{"id": "q1", "candidate_top5": ["b", "a"]}],
+    )
+    assert metrics["query_count"] == 1 and metrics["avg_overlap"] == 1.0 and metrics["avg_mrr"] == 1.0
+    assert metrics["missing_results"] == []
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("self-test")
+    gate = sub.add_parser("api-gate")
+    gate.add_argument("--api-url", required=True)
+    gate.add_argument("--baseline", type=Path, required=True)
+    gate.add_argument("--output", type=Path, required=True)
+    gate.add_argument("--min-overlap", type=float, required=True)
+    gate.add_argument("--min-mrr", type=float, required=True)
+    probe = sub.add_parser("probe")
+    probe.add_argument("--api-url", required=True)
+    probe.add_argument("--query", required=True)
+    probe.add_argument("--expected-path", required=True)
+    probe.add_argument("--timeout", type=float, default=180)
+    probe.add_argument("--started-at", type=float)
+    sub.add_parser("now")
+    marker = sub.add_parser("write-marker")
+    marker.add_argument("--path", type=Path, required=True)
+    marker.add_argument("--marker", required=True)
+    browser = sub.add_parser("browser-smoke")
+    browser.add_argument("--api-url", required=True)
+    browser.add_argument("--query", required=True)
+    browser.add_argument("--expected-path", required=True)
+    args = parser.parse_args()
+
+    if args.command == "self-test":
+        self_test()
+        print("measurement helper self-test passed")
+    elif args.command == "api-gate":
+        report = api_gate(args.api_url, args.baseline, args.output, args.min_overlap, args.min_mrr)
+        print(json.dumps({key: report[key] for key in ("passed", "corpus_size", "query_count", "avg_overlap", "avg_mrr", "missing_results")}))
+        return 0 if report["passed"] else 1
+    elif args.command == "probe":
+        print(json.dumps({"seconds": round(wait_for_correct_result(args.api_url, args.query, args.expected_path, args.timeout, args.started_at), 3), "correct": True}))
+    elif args.command == "write-marker":
+        validate_throwaway_paths([args.path])
+        create_marker(args.path, args.marker)
+        print(json.dumps({"path": str(args.path), "marker": args.marker, "indexed": True}))
+    elif args.command == "browser-smoke":
+        print(json.dumps(browser_smoke(args.api_url, args.query, args.expected_path)))
+    elif args.command == "now":
+        print(time.monotonic())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

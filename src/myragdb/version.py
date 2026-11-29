@@ -17,7 +17,7 @@ from pathlib import Path
 
 # Synced fallback (patched by version-bump.py via .versionbump.yaml) used when no repo-root
 # VERSION file is reachable — e.g. when MyRAGDB is installed into site-packages.
-_FALLBACK_VERSION = "2026.11.29.3"
+_FALLBACK_VERSION = "2026.11.29.4"
 
 
 def _read_version() -> str:
