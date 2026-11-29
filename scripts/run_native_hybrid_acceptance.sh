@@ -137,7 +137,7 @@ export MEILISEARCH_HOST="$MEILI_HOST"
 
 # The key is inherited by Meilisearch as an environment variable, never placed in argv.
 verify_port_ready "$MEILI_PORT"
-(cd "$TEMP_ROOT" && MEILI_DB_PATH="$TEMP_ROOT/meilisearch" MEILI_MASTER_KEY="$MASTER_KEY" MEILI_HTTP_ADDR="127.0.0.1:$MEILI_PORT" MEILI_ENV=production MEILI_NO_ANALYTICS=true meilisearch >"$TEMP_ROOT/meilisearch.log" 2>&1) &
+(cd "$TEMP_ROOT" && exec env MEILI_DB_PATH="$TEMP_ROOT/meilisearch" MEILI_MASTER_KEY="$MASTER_KEY" MEILI_HTTP_ADDR="127.0.0.1:$MEILI_PORT" MEILI_ENV=production MEILI_NO_ANALYTICS=true meilisearch >"$TEMP_ROOT/meilisearch.log" 2>&1) &
 MEILI_PID=$!
 for _ in $(seq 1 120); do
     curl --silent --fail --max-time 1 "$MEILI_HOST/health" >/dev/null && break

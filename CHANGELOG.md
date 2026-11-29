@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.19
+
+- **Meilisearch process ownership:** use `exec` for the temporary Meilisearch command so harness cleanup terminates the actual server process and cannot leave an orphan on its allocated port.
+
 ## 2026.11.29.18
 
 - **Browser stats polling:** verify `/stats` directly against the staging API, then fulfill the UI's two-second stats poll from a fixture during browser smoke to prevent overlapping browser route fetches from resetting the connection. Search requests still reach the staging API.
