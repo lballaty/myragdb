@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.11
+
+- **Isolated rehearsal config:** build a temporary API repository config that omits enabled repository paths absent on this machine, so stale local entries cannot block the staging search probes.
+
 ## 2026.11.29.10
 
 - **Rehearsal API diagnostics:** include the response body when a staging search returns HTTP failure so the switch probe reports the underlying API error rather than only the status code.

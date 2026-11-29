@@ -34,6 +34,33 @@ def validate_throwaway_paths(paths: list[str | Path]) -> None:
                 raise ValueError(f"Throwaway storage path overlaps protected live store: {resolved}")
 
 
+def write_throwaway_api_repositories_config(source: str | Path, destination: str | Path) -> list[str]:
+    """Copy repository settings for the disposable API, excluding enabled paths missing locally."""
+    import yaml
+
+    source_path = Path(source)
+    destination_path = Path(destination)
+    config = yaml.safe_load(source_path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict) or not isinstance(config.get("repositories"), list):
+        raise ValueError(f"Invalid repositories configuration: {source_path}")
+
+    kept = []
+    skipped = []
+    for repository in config["repositories"]:
+        if not isinstance(repository, dict):
+            raise ValueError(f"Invalid repository entry in {source_path}")
+        path = Path(str(repository.get("path", ""))).expanduser()
+        if repository.get("enabled", True) and (not path.is_dir()):
+            skipped.append(str(repository.get("name", path)))
+            continue
+        kept.append(repository)
+
+    config["repositories"] = kept
+    destination_path.parent.mkdir(parents=True, exist_ok=True)
+    destination_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return skipped
+
+
 def score_results(baseline_rows: list[dict[str, Any]], candidate_rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Calculate top-five overlap and reciprocal rank of baseline top-three hits."""
     candidates = {str(row["id"]): row for row in candidate_rows}
@@ -247,6 +274,9 @@ def main() -> int:
     marker = sub.add_parser("write-marker")
     marker.add_argument("--path", type=Path, required=True)
     marker.add_argument("--marker", required=True)
+    api_config = sub.add_parser("write-api-config")
+    api_config.add_argument("--source", type=Path, required=True)
+    api_config.add_argument("--destination", type=Path, required=True)
     browser = sub.add_parser("browser-smoke")
     browser.add_argument("--api-url", required=True)
     browser.add_argument("--query", required=True)
@@ -266,6 +296,9 @@ def main() -> int:
         validate_throwaway_paths([args.path])
         create_marker(args.path, args.marker)
         print(json.dumps({"path": str(args.path), "marker": args.marker, "indexed": True}))
+    elif args.command == "write-api-config":
+        skipped = write_throwaway_api_repositories_config(args.source, args.destination)
+        print(json.dumps({"written": str(args.destination), "skipped_missing_enabled_repositories": skipped}))
     elif args.command == "browser-smoke":
         print(json.dumps(browser_smoke(args.api_url, args.query, args.expected_path)))
     elif args.command == "now":

@@ -127,8 +127,11 @@ for candidate in (root / "meilisearch", root / "chroma", root / "api-data", root
     if any(path == protected or path in protected.parents or protected in path.parents for protected in live):
         raise SystemExit(f"Refusing storage path overlapping protected live store: {path}")
 PY
-mkdir -p "$TEMP_ROOT"/{meilisearch,chroma,api-data,api-indexes,data}
-ln -s "$REPO_ROOT/config" "$TEMP_ROOT/config"
+mkdir -p "$TEMP_ROOT"/{meilisearch,chroma,api-data,api-indexes,data,config}
+ln -s "$REPO_ROOT/config/ports.json" "$TEMP_ROOT/config/ports.json"
+"$PYTHON" "$SCRIPT_DIR/measure_search_backend_switch.py" write-api-config \
+    --source "$REPO_ROOT/config/repositories.yaml" \
+    --destination "$TEMP_ROOT/config/repositories.yaml"
 export MEILISEARCH_MASTER_KEY="$MASTER_KEY"
 export MEILISEARCH_HOST="$MEILI_HOST"
 

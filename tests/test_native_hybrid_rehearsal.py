@@ -14,6 +14,26 @@ def test_storage_guard_rejects_paths_overlapping_live_stores(tmp_path):
     measurement.validate_throwaway_paths([tmp_path / "throwaway"])
 
 
+def test_throwaway_api_config_skips_only_enabled_missing_repositories(tmp_path):
+    source = tmp_path / "source.yaml"
+    destination = tmp_path / "temporary" / "repositories.yaml"
+    existing = tmp_path / "existing"
+    existing.mkdir()
+    source.write_text(
+        "repositories:\n"
+        f"- name: Present\n  path: {existing}\n  enabled: true\n"
+        "- name: MissingEnabled\n  path: /no/such/repository\n  enabled: true\n"
+        "- name: MissingDisabled\n  path: /also/missing\n  enabled: false\n",
+        encoding="utf-8",
+    )
+
+    skipped = measurement.write_throwaway_api_repositories_config(source, destination)
+    written = __import__("yaml").safe_load(destination.read_text(encoding="utf-8"))
+
+    assert skipped == ["MissingEnabled"]
+    assert [repo["name"] for repo in written["repositories"]] == ["Present", "MissingDisabled"]
+
+
 def test_score_results_calculates_top_five_overlap_and_mrr():
     metrics = measurement.score_results(
         [{"id": "q1", "hits": [{"file_path": "a"}, {"file_path": "b"}, {"file_path": "c"}]}],
