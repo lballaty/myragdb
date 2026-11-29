@@ -259,12 +259,33 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
                                 )
                             elif path.endswith("/search/hybrid"):
                                 await route.fulfill(status=200, content_type="application/json", body=search_fixture)
-                            elif path.endswith("/health"):
-                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({"status": "healthy"}))
                             elif path.endswith("/llm/models"):
                                 await route.fulfill(status=200, content_type="application/json", body="[]")
                             elif path.endswith("/llm/providers"):
                                 await route.fulfill(status=200, content_type="application/json", body=json.dumps({"providers": []}))
+                            elif path.endswith("/llm/session"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({"status": "not_configured"}))
+                            elif path.endswith("/llm/authenticated"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({"authenticated_providers": []}))
+                            elif path.endswith("/llm/health"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                                    "status": "healthy", "current_provider": None,
+                                    "authenticated_providers": [], "message": "No cloud providers configured",
+                                }))
+                            elif path.endswith("/health"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({"status": "healthy"}))
+                            elif path.endswith("/api/v1/llm-config/provider"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({"provider_name": None}))
+                            elif path.endswith("/api/v1/activities"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({"activities": []}))
+                            elif path.endswith("/api/v1/observability/metrics"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                                    "total_searches": 0, "avg_response_time_ms": 0, "total_errors": 0,
+                                    "critical_errors": 0, "error_count": 0, "database_size_bytes": 0,
+                                    "total_records": 0, "min_response_time_ms": 0, "max_response_time_ms": 0,
+                                    "cpu_usage": 0, "memory_usage": 0, "disk_usage": 0,
+                                    "search_performance_timeline": [], "search_by_type": {},
+                                }))
                             elif path.endswith("/version"):
                                 await route.fulfill(status=200, content_type="application/json", body=json.dumps({"version": __version__}))
                             elif path.endswith("/repositories") or path.endswith("/api/v1/directories"):

@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.23
+
+- **Browser health fixture matching:** match the LLM-specific health endpoint before the general health endpoint so the UI receives the complete fixture and reports a clean browser run.
+
 ## 2026.11.29.22
 
 - **Browser search verification:** preflight the marker against the staged API and render that verified response in the browser, avoiding Chrome's denied loopback browser requests while still checking the real desktop and mobile UI flow.
