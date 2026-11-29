@@ -163,6 +163,12 @@ start_api() {
 stop_api() {
     if [[ -n "$API_PID" ]] && kill -0 "$API_PID" 2>/dev/null; then kill "$API_PID" 2>/dev/null || true; wait "$API_PID" 2>/dev/null || true; fi
     API_PID=""
+    for _ in $(seq 1 100); do
+        if ! lsof -nP -iTCP:"$API_PORT" -sTCP:LISTEN >/dev/null 2>&1; then return 0; fi
+        sleep 0.1
+    done
+    echo "Staging API listener on port $API_PORT did not close after stopping its process" >&2
+    return 1
 }
 wait_api() {
     local backend="$1"

@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.14
+
+- **Staging API restart:** wait for the prior temporary API listener to release its port before starting the rollback backend, and fail with a specific timeout if it remains bound.
+
 ## 2026.11.29.13
 
 - **Temporary path comparison:** compare canonical filesystem paths in correct-result probes so slash normalization and symlinked macOS temporary directories do not make the same indexed marker appear missing.
