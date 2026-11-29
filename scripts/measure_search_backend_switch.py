@@ -139,13 +139,14 @@ def wait_for_correct_result(api_url: str, query: str, expected_path: str, timeou
 
     started = started_at if started_at is not None else time.monotonic()
     deadline = started + timeout
+    expected = Path(expected_path).resolve()
     last_error = "no results"
     while time.monotonic() < deadline:
         try:
             results = _search(api_url, query, limit=5)
-            if any(str(hit.get("file_path")) == expected_path for hit in results):
-                return time.monotonic() - started
             returned_paths = [str(hit.get("file_path", "")) for hit in results]
+            if any(path and Path(path).resolve() == expected for path in returned_paths):
+                return time.monotonic() - started
             last_error = (
                 f"expected marker path {expected_path!r} missing from {len(results)} result(s); "
                 f"returned paths={returned_paths!r}"

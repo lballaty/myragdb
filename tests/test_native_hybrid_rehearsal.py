@@ -78,6 +78,16 @@ def test_correct_result_probe_retries_until_expected_file(monkeypatch):
     assert measurement.wait_for_correct_result("http://127.0.0.1:7001", "marker", "/tmp/marker.md", 10) == 1.0
 
 
+def test_correct_result_probe_normalizes_temporary_paths(tmp_path, monkeypatch):
+    marker = tmp_path / "marker.md"
+    marker.write_text("marker", encoding="utf-8")
+    returned_path = f"{tmp_path}//{marker.name}"
+    monkeypatch.setattr(measurement, "_search", lambda *_args, **_kwargs: [{"file_path": returned_path}])
+    monkeypatch.setattr(measurement.time, "monotonic", lambda: 101.0)
+
+    assert measurement.wait_for_correct_result("http://127.0.0.1:7001", "marker", str(marker), 10, started_at=100.0) == 1.0
+
+
 def test_search_http_errors_include_api_response_body(monkeypatch):
     request = httpx.Request("POST", "http://127.0.0.1:7001/search/hybrid")
     response = httpx.Response(500, json={"detail": "Search error: marker field missing"}, request=request)

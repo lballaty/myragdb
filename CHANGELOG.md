@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.13
+
+- **Temporary path comparison:** compare canonical filesystem paths in correct-result probes so slash normalization and symlinked macOS temporary directories do not make the same indexed marker appear missing.
+
 ## 2026.11.29.12
 
 - **Rollback marker probe:** include a unique, hyphenated marker in the temporary file name so legacy search can match it as a high-priority filename term; report returned paths when a marker probe times out.
