@@ -69,11 +69,14 @@ def score_results(baseline_rows: list[dict[str, Any]], candidate_rows: list[dict
 def _search(api_url: str, query: str, limit: int = 5) -> list[dict[str, Any]]:
     import httpx
 
+    url = f"{api_url.rstrip('/')}/search/hybrid"
     response = httpx.post(
-        f"{api_url.rstrip('/')}/search/hybrid",
+        url,
         json={"query": query, "limit": limit},
         timeout=20.0,
     )
+    if response.is_error:
+        raise RuntimeError(f"Search API returned HTTP {response.status_code} for {url}: {response.text}")
     response.raise_for_status()
     return response.json().get("results", [])
 
@@ -116,7 +119,7 @@ def wait_for_correct_result(api_url: str, query: str, expected_path: str, timeou
             if any(str(hit.get("file_path")) == expected_path for hit in results):
                 return time.monotonic() - started
             last_error = f"expected marker path missing from {len(results)} result(s)"
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, RuntimeError, ValueError) as exc:
             last_error = str(exc)
         time.sleep(0.25)
     raise TimeoutError(f"No correct search result at {api_url} within {timeout:.1f}s: {last_error}")

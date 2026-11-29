@@ -1,6 +1,7 @@
 """Hermetic tests for the disposable native-hybrid acceptance helper."""
 
 import json
+import httpx
 import pytest
 
 from scripts import measure_search_backend_switch as measurement
@@ -55,6 +56,15 @@ def test_correct_result_probe_retries_until_expected_file(monkeypatch):
     monkeypatch.setattr(measurement.time, "monotonic", lambda: next(moments))
 
     assert measurement.wait_for_correct_result("http://127.0.0.1:7001", "marker", "/tmp/marker.md", 10) == 1.0
+
+
+def test_search_http_errors_include_api_response_body(monkeypatch):
+    request = httpx.Request("POST", "http://127.0.0.1:7001/search/hybrid")
+    response = httpx.Response(500, json={"detail": "Search error: marker field missing"}, request=request)
+    monkeypatch.setattr(httpx, "post", lambda *_args, **_kwargs: response)
+
+    with pytest.raises(RuntimeError, match="marker field missing"):
+        measurement._search("http://127.0.0.1:7001", "marker")
 
 
 def test_native_hybrid_measurement_self_test():

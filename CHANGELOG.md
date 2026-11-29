@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.10
+
+- **Rehearsal API diagnostics:** include the response body when a staging search returns HTTP failure so the switch probe reports the underlying API error rather than only the status code.
+
 ## 2026.11.29.9
 
 - **Rehearsal baselines:** compare both the freshly captured temporary corpus and the retained pre-cutover 15-query baseline, keeping the established 23,863-document gate comparable while reporting current corpus growth separately.
