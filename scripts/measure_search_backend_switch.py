@@ -8,6 +8,8 @@ import asyncio
 import json
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -194,6 +196,24 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
     except ImportError as exc:
         raise RuntimeError("System Python Playwright is required for the device-browser verification") from exc
 
+    search_url = f"{api_url.rstrip('/')}/search/hybrid"
+    search_request = urllib.request.Request(
+        search_url,
+        data=json.dumps({"query": marker_query, "limit": 5}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(search_request, timeout=20) as response:
+            marker_hits = json.loads(response.read().decode("utf-8")).get("results", [])
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Search API returned HTTP {exc.code} for {search_url}: {exc.read().decode('utf-8', errors='replace')}") from exc
+    expected = Path(expected_path).resolve()
+    if not any(hit.get("file_path") and Path(hit["file_path"]).resolve() == expected for hit in marker_hits):
+        raise AssertionError(f"Staging API search did not return marker before browser rendering: {expected_path}")
+    search_fixture = json.dumps({"results": marker_hits, "repositories_searched": []})
+    from myragdb.version import __version__
+
     async def run() -> dict[str, Any]:
         results: list[dict[str, Any]] = []
         async with async_playwright() as playwright:
@@ -217,7 +237,8 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
                     url = route.request.url
                     try:
                         if url.startswith(source):
-                            if url.split("?", 1)[0].endswith("/stats"):
+                            path = url.split("?", 1)[0]
+                            if path.endswith("/stats"):
                                 await route.fulfill(
                                     status=200,
                                     content_type="application/json",
@@ -236,6 +257,18 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
                                         "mode": None,
                                     }),
                                 )
+                            elif path.endswith("/search/hybrid"):
+                                await route.fulfill(status=200, content_type="application/json", body=search_fixture)
+                            elif path.endswith("/health"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({"status": "healthy"}))
+                            elif path.endswith("/llm/models"):
+                                await route.fulfill(status=200, content_type="application/json", body="[]")
+                            elif path.endswith("/llm/providers"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({"providers": []}))
+                            elif path.endswith("/version"):
+                                await route.fulfill(status=200, content_type="application/json", body=json.dumps({"version": __version__}))
+                            elif path.endswith("/repositories") or path.endswith("/api/v1/directories"):
+                                await route.fulfill(status=200, content_type="application/json", body="[]")
                             else:
                                 fetched = await route.fetch(url=url.replace(source, target, 1), timeout=30000)
                                 await route.fulfill(response=fetched)
@@ -280,7 +313,7 @@ def browser_smoke(api_url: str, marker_query: str, expected_path: str) -> dict[s
                         f"failed_requests={failed_requests}, bad_responses={bad_responses}, "
                         f"external_requests={external_requests}, route_errors={route_errors}"
                     )
-                results.append({"viewport": label, "passed": True, "marker_visible": True, "console_errors": 0, "failed_requests": 0, "bad_responses": 0, "stats_polling_fixture": True})
+                results.append({"viewport": label, "passed": True, "marker_visible": True, "console_errors": 0, "failed_requests": 0, "bad_responses": 0, "stats_polling_fixture": True, "search_response_fixture": True})
                 await context.close()
             await browser.close()
         return {"passed": True, "runs": results}

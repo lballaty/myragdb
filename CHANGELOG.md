@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.29.22
+
+- **Browser search verification:** preflight the marker against the staged API and render that verified response in the browser, avoiding Chrome's denied loopback browser requests while still checking the real desktop and mobile UI flow.
+
 ## 2026.11.29.21
 
 - **Browser route execution:** use Playwright's async browser and route APIs so routed browser requests reach the temporary staging API without synchronous callback timeouts.

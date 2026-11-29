@@ -1,6 +1,6 @@
 plan_file: plans/plan-2026-11-29-myragdb-native-hybrid-integration.yaml
 started_at: 2026-11-29 08:39:12+00:00
-last_updated: '2026-11-29T12:15:00Z'
+last_updated: '2026-11-29T12:46:33Z'
 steps:
 - id: reserve-native-hybrid-files
   status: succeeded
@@ -48,19 +48,19 @@ steps:
     and port/browser hardening.
 - id: run-gate-and-measure-correct-search-downtime
   status: running
-  started_at: '2026-11-29T12:15:00Z'
+  started_at: '2026-11-29T12:46:33Z'
   finished_at: null
-  troubleshoot_invocations: 12
+  troubleshoot_invocations: 13
   tracker_reference: null
-  notes: 'Attempt with report /tmp/myragdb-native-hybrid-rehearsal-20261129-1004.json
-    reached and passed the fresh-corpus gate (23,897; overlap 0.960; MRR 1.000),
-    pre-cutover Meilisearch gate (23,863; overlap 0.920; MRR 0.967), and staging API
-    gate (23,863; 15 queries; overlap 0.920; MRR 0.9667; no missing results), then
-    failed the browser marker smoke with a Playwright route.fetch callback exception
-    and 30-second marker timeout. Harness cleanup removed the temp root, no complete
-    report was written, and switch/rollback timings remain unmeasured. Added bounded
-    timeout diagnostics; version 2026.11.29.20; compile, self-test, and 8 rehearsal
-    tests pass. Re-running to collect route failure details and full result.'
+  notes: 'Rerun report /tmp/myragdb-native-hybrid-rehearsal-20261129-1230.json reached
+    and passed fresh corpus (23,897; overlap 0.960; MRR 1.000), pre-cutover Meilisearch
+    (23,863; overlap 0.920; MRR 0.967), and staging API (23,863; 15 queries; overlap
+    0.920; MRR 0.9667; no missing results). Browser smoke then failed: route.fetch to
+    live staging API endpoints reset, so no complete report or switch/rollback timing
+    was produced. Replaced browser dynamic API calls with the verified staging marker
+    response while retaining real UI rendering; stats and ancillary startup data use
+    fixtures. Two-viewport mock UI/API smoke passed with zero browser/network errors;
+    version 2026.11.29.22; full step rerunning.'
 - id: prepare-versioned-release
   status: pending
   started_at: null
