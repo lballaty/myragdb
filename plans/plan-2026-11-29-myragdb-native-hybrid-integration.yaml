@@ -1,0 +1,97 @@
+plan:
+  title: Integrate MyRAGDB search with Meilisearch native hybrid behind one reversible backend switch
+  repo_root: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb
+  assignment_id: gfc-2026-11-29-myragdb-hybrid-integration
+  execution_scope: implementation and isolated staging rehearsal only; production cutover and vector deletion require later, separate operator approval
+
+  constraints:
+    - "Single query-backend switch: MYRAGDB_SEARCH_BACKEND=legacy|meilisearch_native. Default is legacy. Native mode selects files_hybrid_v2 and local-minilm internally; no second index-name switch is required."
+    - "Legacy mode continues to search Meilisearch index files plus ChromaDB. Keep this path available for rollback."
+    - "During the rollback observation period, indexing mutations must keep both legacy stores (files + ChromaDB) and files_hybrid_v2 current. Do not remove dual-write support in this assignment."
+    - "Keep API, CLI, and MCP response shapes stable. Native Meilisearch does not return separate keyword/vector component scores; expose those optional fields as null instead of fabricating values."
+    - "Preserve repository, folder, extension, directory, and date filters. Add required metadata to the native index without changing searchable-attribute ranking order."
+    - "Hermetic tests use temporary SQLite/data paths and mocked Meilisearch HTTP calls. Live relevance acceptance uses a temporary Meilisearch database on registry-unassigned, live-free dev-test ports; it never writes to data/meilisearch/ or data/indexes/vectors/."
+    - "The dev-test ports currently available include 7001 and 7002; verify registry assignment and lsof before binding. If either is unavailable at execution time, choose a different currently available port from the registered devTestServers pool and record it."
+    - "The staging embedder is Meilisearch 1.31.0 huggingFace sentence-transformers/all-MiniLM-L6-v2, embedder name local-minilm. Ratios follow the accepted gate: 0.15 for code/identifier queries and 0.50 for other queries."
+    - "Assert data/indexes/vectors/ checksums and mtimes are unchanged before and after every hermetic test run. Do not delete, rename, rewrite, or migrate the 42 GB vector store."
+    - "This plan ends after a measured isolated rehearsal and release preparation. No production deployment or cutover occurs here."
+    - "Any later production cutover and any later vector-store deletion are separate actions requiring the operator's explicit approval for each action."
+
+  current_state:
+    - "Measured gate passed on 2026-11-28: 23,863 documents on each side, 15 queries, top-5 overlap 0.9467, MRR 1.0000. Artifacts: backups/phase-b-pre-cutover/baseline-results.json and relevance-report.json."
+    - "src/myragdb/config.py defaults MEILISEARCH_INDEX to files. src/myragdb/api/server.py constructs MeilisearchIndexer and VectorIndexer together. src/myragdb/search/hybrid_search.py performs keyword search plus ChromaDB search and RRF fusion. No application path currently queries files_hybrid_v2."
+    - "The pre-cutover archive is backups/phase-b-pre-cutover/meilisearch-and-vectors-2026-11-28.tar (SHA-256 1bda112e50987944c2b333862c6fd9c73119fabc692c65b1eab1e67c69d29448) with SOURCE_SHA256SUMS."
+    - "tests/conftest.py redirects data paths and sets MEILISEARCH_HOST to 127.0.0.1:17700; no test service should bind that unregistered port. Mocked tests use no listener; isolated integration chooses verified ports from the registered dev-test pool."
+
+  goal_validation:
+    - "One environment switch selects either existing files + ChromaDB behavior or Meilisearch native hybrid on files_hybrid_v2."
+    - "Legacy response fields and filters remain compatible; native-mode component scores are explicitly null when Meilisearch does not provide them."
+    - "Index mutations keep the rollback path current by writing to legacy stores and files_hybrid_v2 during the observation period."
+    - "Hermetic tests pass and prove the 42 GB vector store and live Meilisearch directory are unchanged."
+    - "The 15-query relevance gate passes with top-5 overlap >= 0.85 and MRR >= 0.90 on the isolated Meilisearch instance."
+    - "An isolated rehearsal records actual native-switch startup downtime and actual rollback duration in JSON; the measured values are shown to the operator before any production action."
+    - "The versioned implementation is committed and pushed, while production cutover and vector deletion remain unperformed."
+
+  steps:
+    - id: reserve-native-hybrid-files
+      description: Reserve every source, test, script, version, changelog, and status path the implementation will touch.
+      command: "queuectl reserve --agent \"$QUEUECTL_AGENT\" --working-on \"MyRAGDB native-hybrid integration\" --files /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/config.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/search/hybrid_search.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/indexers/meilisearch_indexer.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/indexers/vector_indexer.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/api/server.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/api/routes/directories.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/cli.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/mcp_server/server.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/scripts/reindex_meilisearch_hybrid.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/scripts/run_native_hybrid_acceptance.sh /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/scripts/measure_search_backend_switch.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_search_backend_switch.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_native_hybrid_search.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_hybrid_index_metadata.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_hybrid_write_compatibility.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/tests/test_native_hybrid_rehearsal.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/VERSION /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/CHANGELOG.md /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/setup.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/mcp_server/__init__.py /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/src/myragdb/version.py /Users/liborballaty/.ai-dev-dotfiles/.coordination/fleets/myragdb/mailbox/lead-a202b3.status.md"
+      validation: "queuectl show --format json | jq -e '.claims[]? | select(.agent == env.QUEUECTL_AGENT and .status == \"active\" and (.working_on | contains(\"native-hybrid integration\")))' >/dev/null"
+      depends_on: []
+      fatal_on_failure: true
+
+    - id: implement-one-switch-search-path
+      description: Add a legacy-default MYRAGDB_SEARCH_BACKEND setting and route native mode through Meilisearch hybrid search on files_hybrid_v2/local-minilm without querying ChromaDB.
+      command: "Implement the switch in src/myragdb/config.py, src/myragdb/api/server.py, and src/myragdb/search/hybrid_search.py; keep legacy behavior as the default and map native results into existing API, CLI, and MCP response fields."
+      validation: "./venv/bin/pytest tests/test_search_backend_switch.py tests/test_native_hybrid_search.py -q"
+      depends_on: [reserve-native-hybrid-files]
+      fatal_on_failure: true
+
+    - id: preserve-filters-and-write-compatibility
+      description: Add filter metadata to the native index and keep native and legacy search stores current during the rollback observation period.
+      command: "Update src/myragdb/indexers/meilisearch_indexer.py, src/myragdb/indexers/vector_indexer.py, src/myragdb/api/routes/directories.py, src/myragdb/cli.py, mcp_server/server.py, and scripts/reindex_meilisearch_hybrid.py to preserve repository/folder/extension/directory/date filters, response fields, and dual writes."
+      validation: "./venv/bin/pytest tests/test_hybrid_index_metadata.py tests/test_hybrid_write_compatibility.py tests/test_directory_endpoints.py tests/test_llm_endpoints.py -q"
+      depends_on: [implement-one-switch-search-path]
+      fatal_on_failure: true
+
+    - id: add-hermetic-regression-coverage
+      description: Cover both backends, the single switch, result compatibility, filters, and rollback writes without contacting live Meilisearch or Chroma stores.
+      command: "Add mocked HTTP tests in tests/test_search_backend_switch.py, tests/test_native_hybrid_search.py, tests/test_hybrid_index_metadata.py, and tests/test_hybrid_write_compatibility.py; retain temporary databases and add before/after checksum and mtime assertions for data/meilisearch/ and data/indexes/vectors/."
+      validation: "./venv/bin/pytest tests/test_search_backend_switch.py tests/test_native_hybrid_search.py tests/test_hybrid_index_metadata.py tests/test_hybrid_write_compatibility.py tests/test_phase_a_security.py -q"
+      depends_on: [preserve-filters-and-write-compatibility]
+      fatal_on_failure: true
+
+    - id: build-isolated-gate-harness
+      description: Add a disposable acceptance harness that starts Meilisearch 1.31.0 with a temporary database and key, then runs clean baseline capture, reindex, comparison, and API smoke tests.
+      command: "Create scripts/run_native_hybrid_acceptance.sh to verify dev-test ports 7001/7002 are unassigned and live-free, start Meilisearch on a temporary database at 127.0.0.1:7001, bind the rehearsal API at 127.0.0.1:7002, and clean up temporary services and files on exit."
+      validation: "./scripts/run_native_hybrid_acceptance.sh --self-test"
+      depends_on: [add-hermetic-regression-coverage]
+      fatal_on_failure: true
+
+    - id: run-isolated-relevance-acceptance
+      description: Build a fresh keyword baseline and native hybrid candidate in isolated Meilisearch, then verify the accepted gate and API behavior.
+      command: "./scripts/run_native_hybrid_acceptance.sh --run --baseline /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/backups/phase-b-pre-cutover/baseline-results.json --min-overlap 0.85 --min-mrr 0.90"
+      validation: "jq -e '.passed == true and .corpus_size == 23863 and .avg_overlap >= 0.85 and .avg_mrr >= 0.90' /tmp/myragdb-native-hybrid-relevance.json >/dev/null"
+      depends_on: [build-isolated-gate-harness]
+      fatal_on_failure: true
+
+    - id: measure-switch-and-rollback-window
+      description: Measure actual staging API downtime when switching to native mode and actual recovery time when switching back to legacy mode.
+      command: "./venv/bin/python scripts/measure_search_backend_switch.py --api-port 7002 --meilisearch-port 7001 --native-value meilisearch_native --legacy-value legacy --report /tmp/myragdb-native-hybrid-switch-timings.json"
+      validation: "jq -e '.native_switch_seconds > 0 and .legacy_rollback_seconds > 0 and .native_health == 200 and .rollback_health == 200' /tmp/myragdb-native-hybrid-switch-timings.json >/dev/null"
+      depends_on: [run-isolated-relevance-acceptance]
+      fatal_on_failure: true
+
+    - id: prepare-versioned-release
+      description: Bump the package version, record the implementation in CHANGELOG, commit the reviewed paths, and push the release candidate.
+      command: "python3 /Users/liborballaty/.ai-dev-dotfiles/tools/version-bump.py; update CHANGELOG.md; git diff --check; git commit CHANGELOG.md VERSION setup.py mcp_server/__init__.py src/myragdb/version.py src/myragdb/config.py src/myragdb/search/hybrid_search.py src/myragdb/indexers/meilisearch_indexer.py src/myragdb/indexers/vector_indexer.py src/myragdb/api/server.py src/myragdb/api/routes/directories.py src/myragdb/cli.py mcp_server/server.py scripts/reindex_meilisearch_hybrid.py scripts/run_native_hybrid_acceptance.sh scripts/measure_search_backend_switch.py tests/test_search_backend_switch.py tests/test_native_hybrid_search.py tests/test_hybrid_index_metadata.py tests/test_hybrid_write_compatibility.py tests/test_native_hybrid_rehearsal.py -m \"feat(search): add native Meilisearch hybrid backend\"; git push origin main"
+      validation: "git status --short --branch && git rev-parse HEAD && git rev-parse origin/main"
+      depends_on: [measure-switch-and-rollback-window]
+      fatal_on_failure: true
+
+    - id: hand-measured-results-to-operator
+      description: Record the gate scores, measured switch/rollback seconds, release commit, and future production switch/rollback steps for operator decision.
+      command: "Write results and measured durations to /Users/liborballaty/.ai-dev-dotfiles/.coordination/fleets/myragdb/mailbox/lead-a202b3.status.md; stop before production deployment, cutover, or vector-store deletion."
+      validation: "grep -q 'native_switch_seconds' /Users/liborballaty/.ai-dev-dotfiles/.coordination/fleets/myragdb/mailbox/lead-a202b3.status.md && grep -q 'legacy_rollback_seconds' /Users/liborballaty/.ai-dev-dotfiles/.coordination/fleets/myragdb/mailbox/lead-a202b3.status.md"
+      depends_on: [prepare-versioned-release]
+      fatal_on_failure: true
