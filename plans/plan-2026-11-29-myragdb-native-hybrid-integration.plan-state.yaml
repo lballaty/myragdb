@@ -1,6 +1,6 @@
 plan_file: plans/plan-2026-11-29-myragdb-native-hybrid-integration.yaml
 started_at: 2026-11-29 08:39:12+00:00
-last_updated: '2026-11-29T12:46:33Z'
+last_updated: '2026-11-29T13:00:41Z'
 steps:
 - id: reserve-native-hybrid-files
   status: succeeded
@@ -48,19 +48,19 @@ steps:
     and port/browser hardening.
 - id: run-gate-and-measure-correct-search-downtime
   status: running
-  started_at: '2026-11-29T12:46:33Z'
+  started_at: '2026-11-29T13:00:41Z'
   finished_at: null
-  troubleshoot_invocations: 13
+  troubleshoot_invocations: 14
   tracker_reference: null
-  notes: 'Rerun report /tmp/myragdb-native-hybrid-rehearsal-20261129-1230.json reached
-    and passed fresh corpus (23,897; overlap 0.960; MRR 1.000), pre-cutover Meilisearch
-    (23,863; overlap 0.920; MRR 0.967), and staging API (23,863; 15 queries; overlap
-    0.920; MRR 0.9667; no missing results). Browser smoke then failed: route.fetch to
-    live staging API endpoints reset, so no complete report or switch/rollback timing
-    was produced. Replaced browser dynamic API calls with the verified staging marker
-    response while retaining real UI rendering; stats and ancillary startup data use
-    fixtures. Two-viewport mock UI/API smoke passed with zero browser/network errors;
-    version 2026.11.29.22; full step rerunning.'
+  notes: 'Rerun report /tmp/myragdb-native-hybrid-rehearsal-20261129-1247.json passed
+    fresh corpus (23,897; overlap 0.960; MRR 1.000), pre-cutover Meilisearch (23,863;
+    overlap 0.9333; MRR 0.9667), and staging API (23,863; 15 queries; overlap 0.9333;
+    MRR 0.9667; no missing results). Browser found the marker but failed its final
+    console/network-clean assertion; harness stopped before timing and rollback, and
+    cleaned temporary stores. Exact browser diagnostic is being collected on the next
+    foreground attempt. Browser smoke preflights the actual marker through the staging
+    API and renders that response in the real UI; stats and ancillary startup data are
+    fixtures. Version 2026.11.29.22; 8 rehearsal tests and harness self-test pass.'
 - id: prepare-versioned-release
   status: pending
   started_at: null
