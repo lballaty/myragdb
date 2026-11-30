@@ -162,11 +162,12 @@ async def start_meilisearch(request: MeilisearchStartRequest = MeilisearchStartR
         MEILISEARCH_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
         # Start Meilisearch process
+        process_env = os.environ.copy()
+        process_env["MEILI_MASTER_KEY"] = get_meilisearch_master_key()
         process = subprocess.Popen(
             [
                 "meilisearch",
                 "--db-path", str(MEILISEARCH_DATA_DIR),
-                "--master-key", get_meilisearch_master_key(),
                 "--max-indexing-memory", "34359738368",  # 32 GiB
                 "--max-indexing-threads", "10",
                 "--http-addr", "127.0.0.1:7700",
@@ -174,7 +175,8 @@ async def start_meilisearch(request: MeilisearchStartRequest = MeilisearchStartR
             ],
             stdout=open(str(MEILISEARCH_LOG_FILE), 'a'),
             stderr=subprocess.STDOUT,
-            start_new_session=True
+            start_new_session=True,
+            env=process_env,
         )
 
         pid = process.pid

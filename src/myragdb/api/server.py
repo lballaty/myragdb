@@ -743,11 +743,12 @@ async def start_services():
             data_dir = str(repo_root / "data" / "meilisearch")
             Path(data_dir).mkdir(parents=True, exist_ok=True)
             master_key = settings.require_meilisearch_master_key()
+            meili_env = os.environ.copy()
+            meili_env["MEILI_MASTER_KEY"] = master_key
             subprocess.Popen(
                 [
                     meili_bin,
                     "--db-path", data_dir,
-                    "--master-key", master_key,
                     "--max-indexing-memory", "34359738368",
                     "--max-indexing-threads", "10",
                     "--http-addr", "127.0.0.1:7700",
@@ -755,6 +756,7 @@ async def start_services():
                 ],
                 stdout=open("/tmp/meilisearch.log", "a"),
                 stderr=subprocess.STDOUT,
+                env=meili_env,
             )
             results["meilisearch"] = "started"
         else:

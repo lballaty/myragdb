@@ -8,9 +8,14 @@ set -e
 
 # Configuration for M4 Max (128GB RAM)
 DATA_DIR="/Users/liborballaty/LocalProjects/GitHubProjectsDocuments/myragdb/data/meilisearch"
-MASTER_KEY="${MEILISEARCH_MASTER_KEY:?MEILISEARCH_MASTER_KEY environment variable is required}"
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+source "$SCRIPT_DIR/meilisearch_keychain.sh"
+if ! MASTER_KEY="$(myragdb_read_meilisearch_key)"; then
+  exit 1
+fi
 MAX_MEMORY=34359738368  # 32 GiB in bytes
 INDEX_THREADS=10        # M4 Max optimization (8-10 threads)
+MEILI_LOG_FILE="${MYRAGDB_MEILISEARCH_LOG:-/tmp/meilisearch.log}"
 
 # Colors for output
 GREEN='\033[0;32m'
@@ -38,13 +43,12 @@ echo -e "  Index Threads: $INDEX_THREADS"
 echo -e "  HTTP Address: http://127.0.0.1:7700"
 echo ""
 
-meilisearch \
+MEILI_MASTER_KEY="$MASTER_KEY" meilisearch \
   --db-path "$DATA_DIR" \
-  --master-key "$MASTER_KEY" \
   --max-indexing-memory "$MAX_MEMORY" \
   --max-indexing-threads "$INDEX_THREADS" \
   --http-addr 127.0.0.1:7700 \
-  --log-level info &
+  --log-level info >> "$MEILI_LOG_FILE" 2>&1 &
 
 MEILI_PID=$!
 echo -e "${GREEN}✓ Meilisearch started (PID: $MEILI_PID)${NC}"

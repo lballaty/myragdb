@@ -16,6 +16,7 @@ NC='\033[0m' # No Color
 # Get script directory
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
+source "$SCRIPT_DIR/scripts/meilisearch_keychain.sh"
 
 echo -e "${BLUE}🚀 Starting MyRAGDB...${NC}"
 
@@ -24,9 +25,14 @@ echo -e "${BLUE}🚀 Starting MyRAGDB...${NC}"
 # ============================================================================
 echo -e "${BLUE}📊 Checking Meilisearch status...${NC}"
 
-# Meilisearch configuration (from start_meilisearch.sh)
+# Meilisearch configuration (from the login Keychain)
 MEILI_DATA_DIR="$SCRIPT_DIR/data/meilisearch"
-MEILI_MASTER_KEY="${MEILISEARCH_MASTER_KEY:?MEILISEARCH_MASTER_KEY environment variable is required}"
+MEILI_LOG_FILE="${MYRAGDB_MEILISEARCH_LOG:-/tmp/meilisearch.log}"
+SERVER_LOG_FILE="${MYRAGDB_SERVER_LOG:-/tmp/myragdb_server.log}"
+MCP_LOG_FILE="${MYRAGDB_MCP_LOG:-/tmp/mcp_middleware.log}"
+if ! MEILI_MASTER_KEY="$(myragdb_read_meilisearch_key)"; then
+    exit 1
+fi
 MEILI_MAX_MEMORY=34359738368  # 32 GiB in bytes
 MEILI_INDEX_THREADS=10        # M4 Max optimization
 
@@ -40,13 +46,12 @@ else
     mkdir -p "$MEILI_DATA_DIR"
 
     # Start Meilisearch in background
-    meilisearch \
+    MEILI_MASTER_KEY="$MEILI_MASTER_KEY" meilisearch \
       --db-path "$MEILI_DATA_DIR" \
-      --master-key "$MEILI_MASTER_KEY" \
       --max-indexing-memory "$MEILI_MAX_MEMORY" \
       --max-indexing-threads "$MEILI_INDEX_THREADS" \
       --http-addr 127.0.0.1:7700 \
-      --log-level info >> /tmp/meilisearch.log 2>&1 &
+      --log-level info >> "$MEILI_LOG_FILE" 2>&1 &
 
     MEILI_PID=$!
     echo $MEILI_PID > .meilisearch.pid
@@ -72,7 +77,7 @@ else
         echo -e "${GREEN}✓ Meilisearch is ready!${NC}"
     else
         echo -e "${YELLOW}⚠️  Meilisearch failed to start after $MEILI_MAX_RETRIES attempts${NC}"
-        echo -e "${YELLOW}⚠️  Check logs: tail -f /tmp/meilisearch.log${NC}"
+        echo -e "${YELLOW}⚠️  Check logs: tail -f $MEILI_LOG_FILE${NC}"
         exit 1
     fi
 fi
@@ -115,7 +120,7 @@ fi
 
 # Start the server in background
 echo -e "${GREEN}✓ Starting MyRAGDB API server on port 3003...${NC}"
-python -m myragdb.api.server >> /tmp/myragdb_server.log 2>&1 &
+MEILISEARCH_MASTER_KEY="$MEILI_MASTER_KEY" python -m myragdb.api.server >> "$SERVER_LOG_FILE" 2>&1 &
 SERVER_PID=$!
 
 # Save PID immediately
@@ -153,7 +158,7 @@ if [ "$SERVER_READY" = true ]; then
         echo -e "${YELLOW}⚠️  MCP middleware already running on port 8104 (PID: $MCP_PORT_PID). Skipping...${NC}"
     else
         # Start MCP middleware in background
-        python -m mcp_server.http_middleware >> /tmp/mcp_middleware.log 2>&1 &
+        python -m mcp_server.http_middleware >> "$MCP_LOG_FILE" 2>&1 &
         MCP_PID=$!
         echo $MCP_PID > .middleware.pid
         echo -e "${GREEN}✓ MCP middleware started (PID: $MCP_PID)${NC}"
@@ -163,7 +168,7 @@ if [ "$SERVER_READY" = true ]; then
         if lsof -ti:8104 > /dev/null 2>&1; then
             echo -e "${GREEN}✓ MCP middleware is ready on port 8104${NC}"
         else
-            echo -e "${YELLOW}⚠️  MCP middleware may not have started (check logs: /tmp/mcp_middleware.log)${NC}"
+            echo -e "${YELLOW}⚠️  MCP middleware may not have started (check logs: $MCP_LOG_FILE)${NC}"
         fi
     fi
 
@@ -178,10 +183,10 @@ if [ "$SERVER_READY" = true ]; then
     echo -e "${GREEN}MyRAGDB is running!${NC}"
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo -e "Web UI:        ${BLUE}http://localhost:3003${NC}"
-    echo -e "API Server:    ${YELLOW}PID $SERVER_PID${NC} | ${YELLOW}Logs: /tmp/myragdb_server.log${NC}"
+    echo -e "API Server:    ${YELLOW}PID $SERVER_PID${NC} | ${YELLOW}Logs: $SERVER_LOG_FILE${NC}"
     if [ -f ".middleware.pid" ]; then
         MCP_DISPLAY_PID=$(cat .middleware.pid)
-        echo -e "MCP Middleware: ${YELLOW}PID $MCP_DISPLAY_PID${NC} | ${BLUE}http://localhost:8104${NC} | ${YELLOW}Logs: /tmp/mcp_middleware.log${NC}"
+        echo -e "MCP Middleware: ${YELLOW}PID $MCP_DISPLAY_PID${NC} | ${BLUE}http://localhost:8104${NC} | ${YELLOW}Logs: $MCP_LOG_FILE${NC}"
     fi
     echo ""
     echo -e "To stop all services: ${YELLOW}./stop.sh${NC}"
@@ -189,13 +194,13 @@ if [ "$SERVER_READY" = true ]; then
 else
     echo -e "${YELLOW}⚠️  Server failed to start after $MAX_RETRIES attempts${NC}"
     echo -e "${YELLOW}⚠️  The server process is still running in background (PID: $SERVER_PID)${NC}"
-    echo -e "${YELLOW}⚠️  Check logs for startup errors: tail -f /tmp/myragdb_server.log${NC}"
+    echo -e "${YELLOW}⚠️  Check logs for startup errors: tail -f $SERVER_LOG_FILE${NC}"
     echo ""
     echo -e "${BLUE}Showing last 30 lines of logs:${NC}"
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-    tail -30 /tmp/myragdb_server.log 2>/dev/null || echo -e "${YELLOW}No logs found at /tmp/myragdb_server.log${NC}"
+    tail -30 "$SERVER_LOG_FILE" 2>/dev/null || echo -e "${YELLOW}No logs found at $SERVER_LOG_FILE${NC}"
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
     echo ""
     echo -e "To stop the background server: ${YELLOW}kill $SERVER_PID${NC} or ${YELLOW}./stop.sh${NC}"
-    echo -e "To view live logs: ${YELLOW}tail -f /tmp/myragdb_server.log${NC}"
+    echo -e "To view live logs: ${YELLOW}tail -f $SERVER_LOG_FILE${NC}"
 fi

@@ -14,6 +14,10 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.11.30.1
+
+- **Meilisearch key handling:** retrieve the master key from the macOS login Keychain and pass it to Meilisearch through its environment, never as a command-line argument. Add a one-time secure key provisioner and cover shell and API start paths.
+
 ## 2026.11.29.23
 
 - **Browser health fixture matching:** match the LLM-specific health endpoint before the general health endpoint so the UI receives the complete fixture and reports a clean browser run.
