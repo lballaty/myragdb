@@ -16,7 +16,11 @@ file is the sole source of truth; embedded literals are declared in
 
 ## 2026.11.30.1
 
-- **Meilisearch key handling:** retrieve the master key from the macOS login Keychain and pass it to Meilisearch through its environment, never as a command-line argument. Add a one-time secure key provisioner and cover shell and API start paths.
+- **Meilisearch key handling:** retrieve the master key from the macOS Keychain and pass it to Meilisearch through its environment, never as a command-line argument. Cover shell and API start paths.
+
+## 2026.11.30.2
+
+- **Keychain provisioning safety:** remove an unverified automated Keychain item creator after its hidden prompt failed to complete on this host. The launcher now fails closed until the named Keychain item is created.
 
 ## 2026.11.29.23
 
