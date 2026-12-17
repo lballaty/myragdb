@@ -195,6 +195,13 @@ class FileScanner:
         Returns:
             True if directory should be excluded
         """
+        # Never descend into hidden directories (.codex, .claude, .coordination, .github, ...).
+        # They hold tool state and credentials (e.g. .codex/auth.json) and match the default
+        # include patterns, so watcher reindexing would otherwise copy them into the search index.
+        # Matches scripts/reindex_meilisearch_hybrid.py (2026-12-17).
+        if dir_path.name.startswith('.'):
+            return True
+
         relative_path = dir_path.relative_to(self.repo_path)
         relative_str = str(relative_path)
 
@@ -526,6 +533,10 @@ class DirectoryScanner:
         Returns:
             True if directory should be excluded
         """
+        # Same rule as the repository scanner: never index hidden directories (credentials, tool state).
+        if dir_path.name.startswith('.'):
+            return True
+
         relative_path = dir_path.relative_to(self.directory_path)
         relative_str = str(relative_path)
 

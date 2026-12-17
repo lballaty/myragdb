@@ -14,6 +14,13 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.12.17.2
+
+- **Hidden folders are never indexed:** both file scanners (repository and directory) now skip directories whose name starts with `.`, matching the native reindex script. Before this, watcher-triggered reindexing could copy tool state and credentials (e.g. `.codex/auth.json`, `.claude/settings.local.json`) into the search index. The legacy `files` index still holds 97,780 hidden-folder entries from earlier runs and is kept only for rollback.
+- **Keyword search uses the native index in native mode:** `/search/keyword` read the legacy `files` index even after the D69 switch, which exposed those stale and hidden-folder entries.
+- **MCP middleware binds 127.0.0.1 by default** (was `0.0.0.0`). It has unauthenticated search, `/reindex` and `/repositories/add` routes.
+- Tests: `tests/test_scanner_hidden_dirs.py`, `tests/test_keyword_search_native_index.py`.
+
 ## 2026.12.17.1
 
 - **Web UI no longer starves search:** `/llm/models` checks model ports with a short TCP connect instead of one `lsof` per model (about 8 s under load → about 2 ms). `/repositories` (a full file count of every repo, about 18 s) is now a sync handler, so it runs in the threadpool instead of blocking the event loop. Desktop searches had hung behind the page's polling. Regression tests are in `tests/test_llm_port_check.py`.

@@ -417,12 +417,14 @@ async def get_stats():
 # Server Startup
 # ============================================================================
 
-def start_server(host: str = "0.0.0.0", port: int = 8104):
+def start_server(host: str = "127.0.0.1", port: int = 8104):
     """
     Start the HTTP middleware server.
 
     Args:
-        host: Host to bind to (default: 0.0.0.0 for all interfaces)
+        host: Host to bind to (default: 127.0.0.1, this Mac only). The middleware has
+            unauthenticated search, /reindex and /repositories/add routes, so it must not be
+            reachable from the network by default (2026-12-17; it previously bound 0.0.0.0).
         port: Port to listen on (default: 8104)
     """
     print("="*60)

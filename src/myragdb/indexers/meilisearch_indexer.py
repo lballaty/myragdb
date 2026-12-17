@@ -569,7 +569,15 @@ class MeilisearchIndexer:
             if filter_str:
                 search_params['filter'] = filter_str
 
-            response = self.index.search(query, search_params)
+            # In native mode the clean native index is the search source of truth. The legacy
+            # `files` index is kept only for rollback and still holds stale worktree/hidden-folder
+            # copies, so keyword search must not read it (2026-12-17).
+            search_index = (
+                self.hybrid_index
+                if self.dual_write_hybrid and app_settings.search_backend == "meilisearch_native"
+                else self.index
+            )
+            response = search_index.search(query, search_params)
 
             # Convert to MeilisearchResult objects
             results = []
