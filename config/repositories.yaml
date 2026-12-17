@@ -1409,7 +1409,46 @@ repositories:
   path: /Users/liborballaty/mylearningrepo
   enabled: true
   priority: medium
-  file_patterns: *id008
+  # references/ holds copies of third-party projects (FastAPI, Supabase, LangGraph, SDKs, ...):
+  # 31,460 files (46% of the index) that outranked the operator's own code. Excluded under
+  # the "leave out other people's code" scan rule (2026-12-17).
+  file_patterns:
+    include:
+    - '**/*.md'
+    - '**/*.txt'
+    - '**/*.py'
+    - '**/*.js'
+    - '**/*.jsx'
+    - '**/*.ts'
+    - '**/*.tsx'
+    - '**/*.dart'
+    - '**/*.json'
+    - '**/*.yaml'
+    - '**/*.yml'
+    - '**/*.toml'
+    - '**/*.sh'
+    - '**/*.sql'
+    exclude:
+    - 'references/**'
+    - '**/node_modules/**'
+    - '**/vendor/**'
+    - '**/ios/Pods/**'
+    - '**/.git/**'
+    - '**/venv/**'
+    - '**/__pycache__/**'
+    - '**/.pytest_cache/**'
+    - '**/.mypy_cache/**'
+    - '**/dist/**'
+    - '**/build/**'
+    - '**/target/**'
+    - '**/.next/**'
+    - '**/.nuxt/**'
+    - '**/.dart_tool/**'
+    - '**/android/.gradle/**'
+    - '**/.gradle/**'
+    - '**/archive-*/**'
+    - '**/*.lock'
+    - '**/coverage/**'
 - name: colima-gui
   path: /Users/liborballaty/personal-dev/active/colima-gui
   enabled: true

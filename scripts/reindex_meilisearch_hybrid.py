@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import os
 import sys
@@ -126,8 +127,21 @@ def iter_repo_documents(repositories: list[dict[str, Any]]) -> list[dict[str, An
         root = Path(repo.get("path", ""))
         if not name or not root.is_dir():
             continue
+        # Honor the repo's own exclude patterns with the same directory rule the watcher's
+        # FileScanner._should_exclude_dir uses, so full rescans and live updates agree (2026-12-17).
+        repo_excludes = [
+            pat.replace("**/", "").replace("/**", "")
+            for pat in ((repo.get("file_patterns") or {}).get("exclude") or [])
+        ]
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in EXCLUDE_DIRS and not d.startswith(".")]
+            dirnames[:] = [
+                d for d in dirnames
+                if d not in EXCLUDE_DIRS and not d.startswith(".")
+                and not any(
+                    fnmatch.fnmatch(str((Path(dirpath) / d).relative_to(root)), pat)
+                    for pat in repo_excludes
+                )
+            ]
             for fn in filenames:
                 p = Path(dirpath) / fn
                 if p.suffix.lower() not in INCLUDE_EXTS:
