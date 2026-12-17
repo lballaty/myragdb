@@ -583,11 +583,6 @@ repositories:
     - '**/archive-*/**'
     - '**/*.lock'
     - '**/coverage/**'
-- name: TestRepo
-  path: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/TestRepo
-  enabled: true
-  priority: medium
-  file_patterns: *id003
 - name: Embedded-Networking
   path: /Users/liborballaty/LocalProjects/GitHubProjectsDocuments/Embedded-Networking
   enabled: true

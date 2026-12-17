@@ -8,6 +8,7 @@ import signal
 import time
 import asyncio
 import threading
+import socket
 import subprocess
 import yaml
 from datetime import datetime
@@ -883,7 +884,9 @@ async def get_stats():
 
 
 @app.get("/repositories", response_model=List[RepositoryInfo])
-async def get_repositories():
+def get_repositories():
+    # Plain `def` on purpose: the per-repo file count walks every repository (about 18 s for 62 repos).
+    # FastAPI runs sync handlers in its threadpool, so this no longer blocks search requests (2026-12-17).
     """
     Get list of configured repositories with file counts and indexing stats.
 
@@ -2357,17 +2360,19 @@ def check_llm_running(port: int) -> bool:
 
     Example:
         is_running = check_llm_running(8085)
+
+    Note:
+        Uses a short local TCP connect instead of spawning `lsof` per model.
+        The old check took about 1.4 s for 20 models when the system was idle and
+        about 8 s under load. Because it ran inside the async `/llm/models`
+        handler, it blocked the event loop, so the web UI's polling starved
+        search requests (2026-12-17).
     """
     try:
-        result = subprocess.run(
-            ["lsof", "-ti", f":{port}"],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-        return result.returncode == 0 and bool(result.stdout.strip())
-    except Exception as e:
-        logger.error(f"Error checking port {port}: {e}")
+        with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+            return True
+    except OSError:
+        # Connection refused or timed out: nothing is listening. This is the normal "stopped" state.
         return False
 
 

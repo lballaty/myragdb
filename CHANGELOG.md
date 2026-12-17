@@ -14,6 +14,11 @@ file is the sole source of truth; embedded literals are declared in
 
 ---
 
+## 2026.12.17.1
+
+- **Web UI no longer starves search:** `/llm/models` checks model ports with a short TCP connect instead of one `lsof` per model (about 8 s under load → about 2 ms). `/repositories` (a full file count of every repo, about 18 s) is now a sync handler, so it runs in the threadpool instead of blocking the event loop. Desktop searches had hung behind the page's polling. Regression tests are in `tests/test_llm_port_check.py`.
+- **Repository config:** removed the stale `TestRepo` entry (renamed to `LiveLong`, which keeps its own entry). The missing path made config validation fail, which turned every API search into HTTP 500.
+
 ## 2026.11.30.1
 
 - **Meilisearch key handling:** retrieve the master key from the macOS Keychain and pass it to Meilisearch through its environment, never as a command-line argument. Cover shell and API start paths.
