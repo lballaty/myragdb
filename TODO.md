@@ -409,6 +409,16 @@
 
 ---
 
+## Open items (2026-12-17 handoff, lead-05a8ae)
+
+- [ ] Daily auto-discovery of new own git repos into `config/repositories.yaml` (same rules as the 148-repo scan; operator default recorded in fleet status 2026-12-17 10:26 UTC)
+- [ ] Operator decision: delete legacy `files` index (holds ~481 credential-looking hidden-folder entries), 42 GB Chroma store, 52 GB `backups/phase-b-pre-cutover` archive, fallback indexes `files_hybrid_full_20261217` / `files_hybrid_refresh_20261217`
+- [ ] Operator decision: clean the extra-folder list in `data/file_metadata.db` (8 temp test dirs, ~/Documents, whole projects folder)
+- [ ] Operator decision: Graphify maps (only xLLMArionComply and LiveLong have maps, both stale)
+- [ ] Tell xLLMArionComply fleet (low priority): test files hold local-dev Supabase JWTs plus 3 "authenticated" test tokens
+
+---
+
 ## Notes
 
 - Update this file after completing each task
